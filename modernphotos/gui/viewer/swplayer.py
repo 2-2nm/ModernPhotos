@@ -43,7 +43,7 @@ DEBUG = os.environ.get("NPI_VIDEO_DEBUG") == "1"  # prints what the player does 
 
 def _dbg(message: str) -> None:
     if DEBUG:
-        print(f"[npigallery sw-video] {message}", file=sys.stderr, flush=True)
+        print(f"[modernphotos sw-video] {message}", file=sys.stderr, flush=True)
 
 
 def available() -> bool:

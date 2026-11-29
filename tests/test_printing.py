@@ -1,6 +1,6 @@
 import pytest
 
-from npigallery.services.printing import (
+from modernphotos.services.printing import (
     PrintOptions,
     effective_dpi,
     is_landscape,

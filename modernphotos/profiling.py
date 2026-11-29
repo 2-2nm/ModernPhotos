@@ -1,7 +1,7 @@
 """Opt-in timing aid for start-up and scrolling. Does nothing unless NPI_PROFILE=1 is set.
 
     set NPI_PROFILE=1            (Windows cmd)       $env:NPI_PROFILE=1   (PowerShell)
-    python main.py
+    python run.py
 
 The log goes to stderr and to `profile.log` in the cache folder (next to thumbnails.db). It holds:
 

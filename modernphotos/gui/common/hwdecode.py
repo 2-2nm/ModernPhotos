@@ -157,11 +157,11 @@ def configure() -> str:
     gpu = os.environ.get("NPI_GPU", "").strip().lower()
     if gpu:
         if not set_gpu_preference(gpu):
-            print(f"[npigallery] NPI_GPU={gpu!r} was not applied (Windows only: default / intel / nvidia)", file=sys.stderr)
+            print(f"[modernphotos] NPI_GPU={gpu!r} was not applied (Windows only: default / intel / nvidia)", file=sys.stderr)
     else:
         apply_gpu_preference(resolve(_started_with)[1])  # idempotent; makes sure the entry matches the choice
     if os.environ.get("NPI_HWDECODE_LOG") == "1":
         rules = os.environ.get("QT_LOGGING_RULES", "")
         os.environ["QT_LOGGING_RULES"] = (rules + ";" if rules else "") + "qt.multimedia.ffmpeg*=true"
-        print(f"[npigallery] hardware decoding: {device} (choice: {_started_with})", file=sys.stderr)
+        print(f"[modernphotos] hardware decoding: {device} (choice: {_started_with})", file=sys.stderr)
     return device

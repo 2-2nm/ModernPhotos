@@ -13,13 +13,13 @@ except ImportError:  # pragma: no cover - GUI tests need PySide6
 class DialogTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from npigallery.gui.theme import theme
+        from modernphotos.gui.theme import theme
 
         cls.app = QApplication.instance() or QApplication([])
         theme.apply_theme(cls.app, "dark")
 
     def test_message_dialog_has_ok_and_fits_text(self):
-        from npigallery.gui.common.dialogs import MessageDialog
+        from modernphotos.gui.common.dialogs import MessageDialog
 
         dialog = MessageDialog("Title", "Hello\nworld")
         dialog.show()
@@ -28,7 +28,7 @@ class DialogTests(unittest.TestCase):
         dialog.close()
 
     def test_long_message_scrolls_instead_of_growing(self):
-        from npigallery.gui.common.dialogs import MessageDialog
+        from modernphotos.gui.common.dialogs import MessageDialog
 
         dialog = MessageDialog("Many", "\n".join(f"line {i}" for i in range(200)))
         dialog.show()
@@ -36,7 +36,7 @@ class DialogTests(unittest.TestCase):
         dialog.close()
 
     def test_batch_dialog_toggles_output_row(self):
-        from npigallery.gui.batch.dialog import BatchDialog, BatchMode
+        from modernphotos.gui.batch.dialog import BatchDialog, BatchMode
 
         dialog = BatchDialog(BatchMode.DUMP, None)
         dialog.show()
@@ -48,7 +48,7 @@ class DialogTests(unittest.TestCase):
         dialog.close()
 
     def test_batch_stats_text_matches_design(self):
-        from npigallery.gui.batch.dialog import BatchDialog, BatchMode
+        from modernphotos.gui.batch.dialog import BatchDialog, BatchMode
 
         dialog = BatchDialog(BatchMode.DUMP, None)
         dialog._on_progress(482, 1284)

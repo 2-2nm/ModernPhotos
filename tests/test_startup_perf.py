@@ -17,9 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 HAS_QT = importlib.util.find_spec("PySide6") is not None
 
-from npigallery.filesystem import is_under, root_keys  # noqa: E402
-from npigallery.services.index import MediaIndex  # noqa: E402
-from npigallery.services.scanner import MediaItem, scan_folders  # noqa: E402
+from modernphotos.filesystem import is_under, root_keys  # noqa: E402
+from modernphotos.services.index import MediaIndex  # noqa: E402
+from modernphotos.services.scanner import MediaItem, scan_folders  # noqa: E402
 
 
 class IsUnderTests(unittest.TestCase):
@@ -138,8 +138,8 @@ class ScanIdentityTests(unittest.TestCase):
 @unittest.skipUnless(HAS_QT, "PySide6 is not installed")
 class LoaderBackgroundQueueTests(unittest.TestCase):
     def test_visible_work_goes_first_and_background_fills_free_workers(self):
-        from npigallery.gui.gallery.thumbnails import ThumbnailLoader
-        from npigallery.services.thumbcache import ThumbnailCache
+        from modernphotos.gui.gallery.thumbnails import ThumbnailLoader
+        from modernphotos.services.thumbcache import ThumbnailCache
 
         class Pool:
             def __init__(self):

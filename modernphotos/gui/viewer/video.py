@@ -32,7 +32,7 @@ def _dbg(message: str) -> None:
     if DEBUG:
         import sys
 
-        print(f"[npigallery video] {message}", file=sys.stderr, flush=True)
+        print(f"[modernphotos video] {message}", file=sys.stderr, flush=True)
 
 
 SOFTWARE_AFTER_MS = 2500  # an AV1 clip with no picture after this long is handed to the software player

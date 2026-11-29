@@ -5,7 +5,7 @@ from unittest import mock
 
 from PIL import Image
 
-from npigallery.services import wallpaper
+from modernphotos.services import wallpaper
 
 
 class PrepareImageTests(unittest.TestCase):

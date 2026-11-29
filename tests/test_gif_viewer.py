@@ -12,9 +12,9 @@ try:
     from PySide6.QtCore import QCoreApplication, QElapsedTimer
     from PySide6.QtWidgets import QApplication
 
-    from npigallery.gui.viewer.canvas import ImageCanvas
-    from npigallery.gui.viewer.loader import decode
-    from npigallery.services.scanner import MediaItem
+    from modernphotos.gui.viewer.canvas import ImageCanvas
+    from modernphotos.gui.viewer.loader import decode
+    from modernphotos.services.scanner import MediaItem
 
     HAVE_QT = True
 except ImportError:  # pragma: no cover

@@ -1,7 +1,7 @@
 import random
 import unittest
 
-from npigallery.gui.gallery.layout import justify_rows
+from modernphotos.gui.gallery.layout import justify_rows
 
 WIDTH, GAP, TARGET = 1000, 4, 160
 

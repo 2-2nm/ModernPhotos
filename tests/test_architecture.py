@@ -1,7 +1,7 @@
 import ast
 from pathlib import Path
 
-GUI = Path(__file__).resolve().parent.parent / "npigallery" / "gui"
+GUI = Path(__file__).resolve().parent.parent / "modernphotos" / "gui"
 
 BASE = {"common", "theme"}
 ALLOWED = {
@@ -35,7 +35,7 @@ def _targets(path: Path):
 
 
 def _layer(parts: list[str]) -> str | None:
-    if len(parts) >= 3 and parts[:2] == ["npigallery", "gui"]:
+    if len(parts) >= 3 and parts[:2] == ["modernphotos", "gui"]:
         return parts[2]
     return None
 

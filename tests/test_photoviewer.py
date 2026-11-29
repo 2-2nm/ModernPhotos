@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 def _load_geometry():
     """geometry.py has no Qt imports; load it directly so these tests run without PySide6."""
-    path = Path(__file__).resolve().parent.parent / "npigallery" / "gui" / "viewer" / "geometry.py"
+    path = Path(__file__).resolve().parent.parent / "modernphotos" / "gui" / "viewer" / "geometry.py"
     spec = importlib.util.spec_from_file_location("viewer_geometry", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -170,9 +170,9 @@ try:
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
-    from npigallery.gui.viewer import ViewerHooks, ViewerWindow
-    from npigallery.gui.viewer.canvas import ZOOM_FACTOR
-    from npigallery.services.scanner import scan_folder
+    from modernphotos.gui.viewer import ViewerHooks, ViewerWindow
+    from modernphotos.gui.viewer.canvas import ZOOM_FACTOR
+    from modernphotos.services.scanner import scan_folder
 
     HAS_PYSIDE = True
 except Exception:
@@ -216,8 +216,8 @@ class ViewerWindowTests(unittest.TestCase):
         self.rotations.append(degrees)
         if self.rotate_fails:
             return None
-        from npigallery.services.rotate import rotate_file
-        from npigallery.services.scanner import describe_media
+        from modernphotos.services.rotate import rotate_file
+        from modernphotos.services.scanner import describe_media
 
         rotate_file(item.path, degrees)
         return describe_media(item.path)
@@ -360,7 +360,7 @@ class ViewerWindowTests(unittest.TestCase):
         from PySide6.QtCore import QPoint, QPointF
         from PySide6.QtGui import QWheelEvent
 
-        from npigallery.gui.theme.preferences import prefs
+        from modernphotos.gui.theme.preferences import prefs
 
         canvas = self._canvas_with_photo()
         fader = self.viewer._fader

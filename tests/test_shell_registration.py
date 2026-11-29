@@ -2,7 +2,7 @@ import sys
 import unittest
 from unittest import mock
 
-from npigallery.services import shell_registration
+from modernphotos.services import shell_registration
 
 
 class ShellRegistrationTests(unittest.TestCase):

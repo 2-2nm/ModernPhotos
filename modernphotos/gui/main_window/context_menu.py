@@ -83,7 +83,7 @@ class ContextMenuMixin:
             enabled=single,
         )
         add_item(
-            "Go to folder in NPI Gallery",
+            "Go to folder in Modern Photos",
             "folder-search",
             lambda: self._go_to_item_folder(items[0]),
             enabled=single,

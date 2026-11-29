@@ -99,7 +99,7 @@ def _handle_register(args: argparse.Namespace) -> int:
     except shell_registration.RegistrationError as error:
         print(f"FAILED {error}")
         return 1
-    print("NPI Gallery is now listed in Open with for photos and videos" + (" and NPI files" if args.npi else ""))
+    print("Modern Photos is now listed in Open with for photos and videos" + (" and NPI files" if args.npi else ""))
     return 0
 
 
@@ -109,12 +109,12 @@ def _handle_unregister(_args: argparse.Namespace) -> int:
     except shell_registration.RegistrationError as error:
         print(f"FAILED {error}")
         return 1
-    print("NPI Gallery was removed from Open with")
+    print("Modern Photos was removed from Open with")
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="npigallery")
+    parser = argparse.ArgumentParser(prog="modernphotos")
     commands = parser.add_subparsers(dest="command", required=True)
 
     dump = commands.add_parser("dump")
@@ -140,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     info.set_defaults(handler=_handle_info)
 
     register = commands.add_parser("register")
-    register.add_argument("--npi", action="store_true", help="also list NPI Gallery for .npi files")
+    register.add_argument("--npi", action="store_true", help="also list Modern Photos for .npi files")
     register.set_defaults(handler=_handle_register)
 
     unregister = commands.add_parser("unregister")

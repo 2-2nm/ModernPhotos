@@ -1,7 +1,7 @@
 from PIL import Image
 
-from npigallery.services import editing as ed
-from npigallery.services.filters import FILTERS, ORIGINAL, FilterChoice, apply_filter
+from modernphotos.services import editing as ed
+from modernphotos.services.filters import FILTERS, ORIGINAL, FilterChoice, apply_filter
 
 
 def _photo() -> Image.Image:

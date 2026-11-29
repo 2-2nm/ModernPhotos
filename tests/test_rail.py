@@ -1,7 +1,7 @@
 import time
 import unittest
 
-from npigallery.gui.gallery.rail import LABEL_GAP, MIN_STOP_GAP, Unit, build_rail
+from modernphotos.gui.gallery.rail import LABEL_GAP, MIN_STOP_GAP, Unit, build_rail
 
 
 def ts(year, month, day):

@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image
 
 try:
-    from npigallery.gui.backdrop import mica_render, system
+    from modernphotos.gui.backdrop import mica_render, system
 
     HAS_BACKDROP = True
 except Exception:  # PySide6 missing: the package __init__ imports Qt

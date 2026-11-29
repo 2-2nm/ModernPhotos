@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from npigallery.services.pruning import missing_favorites
-from npigallery.services.thumbcache import ThumbnailCache
+from modernphotos.services.pruning import missing_favorites
+from modernphotos.services.thumbcache import ThumbnailCache
 
 
 class PruningTests(unittest.TestCase):

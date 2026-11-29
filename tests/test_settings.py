@@ -10,11 +10,11 @@ try:
     from PySide6.QtGui import QColor, QImage
     from PySide6.QtWidgets import QApplication, QDialog
 
-    from npigallery.config import APP_NAME
-    from npigallery.gui.theme import theme
-    from npigallery.gui.common.motion import DROPDOWN_DURATION
-    from npigallery.gui.theme.preferences import DEFAULTS, prefs
-    from npigallery.gui.settings.page import SettingsPage
+    from modernphotos.config import APP_NAME
+    from modernphotos.gui.theme import theme
+    from modernphotos.gui.common.motion import DROPDOWN_DURATION
+    from modernphotos.gui.theme.preferences import DEFAULTS, prefs
+    from modernphotos.gui.settings.page import SettingsPage
 
     HAS_PYSIDE = True
 except Exception:
@@ -153,7 +153,7 @@ class SettingsTests(unittest.TestCase):
         return path
 
     def _background_card(self, old_path: str):
-        from npigallery.gui.settings.page import SidebarBackgroundCard
+        from modernphotos.gui.settings.page import SidebarBackgroundCard
 
         prefs().set("sidebar_bg_mode", "picture")
         prefs().set("sidebar_bg_path", old_path)
@@ -182,31 +182,31 @@ class SettingsTests(unittest.TestCase):
         prefs().changed.connect(changes.append)
 
         # picking the file alone must not touch the sidebar
-        with mock.patch("npigallery.gui.settings.page.QFileDialog.getOpenFileName", return_value=(new, "")):
+        with mock.patch("modernphotos.gui.settings.page.QFileDialog.getOpenFileName", return_value=(new, "")):
             self.assertEqual(card.choose(), new)
         self.assertEqual(prefs().get("sidebar_bg_path"), old)
         self.assertEqual(changes, [])
 
         # Cancel in the crop dialog: still nothing changed
-        with mock.patch("npigallery.gui.settings.page.SidebarCropDialog", self._fake_dialog(QDialog.DialogCode.Rejected)):
+        with mock.patch("modernphotos.gui.settings.page.SidebarCropDialog", self._fake_dialog(QDialog.DialogCode.Rejected)):
             self.assertFalse(card.crop(new))
         self.assertEqual(prefs().get("sidebar_bg_path"), old)
         self.assertEqual(prefs().get("sidebar_bg_crop"), "0.2000,0.3000,2.000")
         self.assertEqual(changes, [])
 
         # Done: picture and framing are applied together
-        with mock.patch("npigallery.gui.settings.page.SidebarCropDialog", self._fake_dialog(QDialog.DialogCode.Accepted)):
+        with mock.patch("modernphotos.gui.settings.page.SidebarCropDialog", self._fake_dialog(QDialog.DialogCode.Accepted)):
             self.assertTrue(card.crop(new))
         self.assertEqual(prefs().get("sidebar_bg_path"), new)
         self.assertEqual(prefs().get("sidebar_bg_crop"), "0.7000,0.8000,3.000")
 
     def test_cancelling_first_picture_keeps_background_off(self):
         new = self._picture("first.png")
-        from npigallery.gui.settings.page import SidebarBackgroundCard
+        from modernphotos.gui.settings.page import SidebarBackgroundCard
 
         card = SidebarBackgroundCard()
-        with mock.patch("npigallery.gui.settings.page.QFileDialog.getOpenFileName", return_value=(new, "")), \
-                mock.patch("npigallery.gui.settings.page.SidebarCropDialog", self._fake_dialog(QDialog.DialogCode.Rejected)):
+        with mock.patch("modernphotos.gui.settings.page.QFileDialog.getOpenFileName", return_value=(new, "")), \
+                mock.patch("modernphotos.gui.settings.page.SidebarCropDialog", self._fake_dialog(QDialog.DialogCode.Rejected)):
             card._on_mode("picture")
         self.assertEqual(prefs().get("sidebar_bg_mode"), "none")
         self.assertEqual(prefs().get("sidebar_bg_path"), "")

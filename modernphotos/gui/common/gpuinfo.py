@@ -4,7 +4,7 @@ Windows: asks DXGI through `ctypes` (no extra package, no subprocess, does not w
 discrete GPU). Other systems return an empty list: the Settings page then only offers
 "None" and "Automatic", because Qt gives no way to pick a GPU for video decoding there.
 
-    from npigallery.gui.common import gpuinfo
+    from modernphotos.gui.common import gpuinfo
     for gpu in gpuinfo.detect():
         print(gpu.key, gpu.name, gpu.integrated)
 """

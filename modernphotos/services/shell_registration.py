@@ -5,7 +5,8 @@ from pathlib import Path
 from ..config import APP_TITLE
 from ..npi.formats import IMAGE_EXTENSIONS, NPI_EXTENSION, VIDEO_EXTENSIONS
 
-PROG_ID = "NpiGallery.Media"
+PROG_ID = "ModernPhotos.Media"
+LEGACY_PROG_ID = "NpiGallery.Media"  # registered by versions before the rename
 CLASSES_KEY = r"Software\Classes"
 EXPLORER_EXTENSIONS_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
 SHCNE_ASSOCCHANGED = 0x08000000
@@ -20,7 +21,7 @@ def is_supported() -> bool:
 
 
 def plain_extensions() -> list[str]:
-    """Photos and videos: always listed in Open with once NPI Gallery is registered."""
+    """Photos and videos: always listed in Open with once Modern Photos is registered."""
     return sorted(IMAGE_EXTENSIONS | VIDEO_EXTENSIONS)
 
 
@@ -44,7 +45,7 @@ def launch_arguments() -> list[str]:
     windowless = interpreter.with_name("pythonw.exe")
     if windowless.exists():
         interpreter = windowless
-    entry = Path(__file__).resolve().parents[2] / "main.py"
+    entry = Path(__file__).resolve().parents[2] / "run.py"
     return [str(interpreter), str(entry)]
 
 
@@ -179,7 +180,7 @@ def _remove_extensions(extensions: list[str]) -> None:
 
 
 def register(include_npi: bool = False) -> None:
-    """List NPI Gallery in Open with for photos and videos. `.npi` is only touched when asked for."""
+    """List Modern Photos in Open with for photos and videos. `.npi` is only touched when asked for."""
     if not is_supported():
         raise RegistrationError("Open with is only available on Windows.")
     try:
@@ -216,6 +217,43 @@ def unregister() -> None:
         _remove_legacy_application()
     except OSError as error:
         raise RegistrationError(str(error)) from error
+    _notify()
+
+
+def _has_value(path: str, name: str) -> bool:
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            winreg.QueryValueEx(key, name)
+            return True
+    except OSError:
+        return False
+
+
+def migrate_legacy() -> None:
+    """Move an Open with entry made under the old name to the new one, then remove the old one."""
+    if not is_supported():
+        return
+    legacy_program = f"{CLASSES_KEY}\\{LEGACY_PROG_ID}"
+    listed = [
+        extension
+        for extension in media_extensions()
+        if _has_value(f"{CLASSES_KEY}\\{extension}\\OpenWithProgids", LEGACY_PROG_ID)
+    ]
+    if not listed and not _has_value(f"{legacy_program}\\shell\\open\\command", ""):
+        return
+    try:
+        if listed:
+            _write_program()
+            _remove_legacy_application()
+            _add_extensions(listed)
+        for extension in media_extensions():
+            _remove_value(f"{CLASSES_KEY}\\{extension}\\OpenWithProgids", LEGACY_PROG_ID)
+            _remove_value(f"{EXPLORER_EXTENSIONS_KEY}\\{extension}\\OpenWithProgids", LEGACY_PROG_ID)
+        _delete_tree(legacy_program)
+    except OSError:
+        return
     _notify()
 
 

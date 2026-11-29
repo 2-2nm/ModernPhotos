@@ -1,8 +1,9 @@
 import os
 from pathlib import Path
 
-APP_NAME = "NpiGallery"
-APP_TITLE = "NPI Gallery"
+APP_NAME = "ModernPhotos"
+LEGACY_APP_NAME = "NpiGallery"  # the name before the rename; only used to carry old data over
+APP_TITLE = "Modern Photos"
 
 THUMBNAIL_SIZE = 320
 THUMBNAIL_QUALITY = 82
@@ -21,8 +22,20 @@ def cache_directory() -> Path:
         or str(Path.home() / ".cache")
     )
     directory = Path(base) / APP_NAME
+    if not directory.exists():
+        _adopt_legacy_directory(Path(base) / LEGACY_APP_NAME, directory)
     directory.mkdir(parents=True, exist_ok=True)
     return directory
+
+
+def _adopt_legacy_directory(legacy: Path, target: Path) -> None:
+    """Keep the thumbnails and media index of the old cache folder instead of starting over."""
+    if not legacy.is_dir():
+        return
+    try:
+        legacy.rename(target)
+    except OSError:
+        pass  # in use by an old copy of the app: start fresh, the folders are simply scanned again
 
 
 def thumbnail_database_path() -> Path:

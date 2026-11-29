@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QApplication
 
 from .. import profiling
 from ..config import APP_NAME, APP_TITLE, thumbnail_database_path
+from ..services import migration
 from ..services.thumbcache import ThumbnailCache
 from .common.branding import app_icon, set_app_user_model_id
 from .common.hwdecode import configure as configure_hardware_decoding
@@ -26,6 +27,7 @@ class _TooltipFilter(QObject):
 
 
 def run(argv: list[str]) -> int:
+    migration.run()  # old NPI Gallery preferences and Open with entry, once
     set_app_user_model_id()
     apply_timer_tweaks()  # 1 ms timers, like VLC: frames are not dropped for a coarse clock
     configure_hardware_decoding()  # before QtMultimedia starts: video decodes on the GPU

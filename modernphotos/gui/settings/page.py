@@ -90,7 +90,7 @@ def hwaccel_options() -> list[tuple[str, str]]:
 ABOUT_APP = [
     (
         "gallery", "A gallery for your own photos and videos",
-        "NPI Gallery shows the pictures and clips that are already in your folders, grouped by day with a "
+        "Modern Photos shows the pictures and clips that are already in your folders, grouped by day with a "
         "year timeline, and opens them in an immersive viewer. It is a desktop program written in Python on top of Qt.",
     ),
     (
@@ -101,7 +101,7 @@ ABOUT_APP = [
     (
         "export", "The .npi format",
         "Dump folder converts the images of a folder to .npi files and Restore folder turns them back into regular "
-        "images. The same two actions are available on the command line (python -m npigallery dump / restore / verify / info).",
+        "images. The same two actions are available on the command line (python -m modernphotos dump / restore / verify / info).",
     ),
     (
         "eye", "Photo and video viewer",
@@ -112,7 +112,7 @@ ABOUT_APP = [
     (
         "storage", "What is stored on this computer",
         "Your preferences, the list of folders, favorites and the window layout are kept by Qt in the user settings. "
-        "Thumbnails and the media index are two SQLite databases in the cache folder (%LOCALAPPDATA%\\NpiGallery on Windows); "
+        "Thumbnails and the media index are two SQLite databases in the cache folder (%LOCALAPPDATA%\\ModernPhotos on Windows); "
         "Settings > Storage deletes the thumbnails, and they are made again when needed.",
     ),
     (
@@ -492,7 +492,7 @@ class AboutCard(QFrame):
         texts.setSpacing(1)
         name = QLabel(APP_TITLE)
         name.setObjectName("CardTitle")
-        notice = QLabel("© 2026 NPI Gallery. All rights reserved.")
+        notice = QLabel("© 2026 Modern Photos. All rights reserved.")
         notice.setObjectName("CardDesc")
         texts.addWidget(name)
         texts.addWidget(notice)
@@ -1079,7 +1079,7 @@ class SettingsPage(QWidget):
         self._begin_page("personalization")
         self.theme_dropdown = Dropdown(THEME_OPTIONS, p.get("theme"))
         self.theme_dropdown.value_changed.connect(lambda value: p.set("theme", value))
-        self._card("palette", "Customize theme", "Choose a color theme to give NPI Gallery more personality", self.theme_dropdown)
+        self._card("palette", "Customize theme", "Choose a color theme to give Modern Photos more personality", self.theme_dropdown)
 
         self.accent_card = AccentCard()
         self._column.addWidget(self.accent_card)
@@ -1128,7 +1128,7 @@ class SettingsPage(QWidget):
         self.open_with_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_with_button.clicked.connect(self._toggle_open_with)
         self.open_with_card = self._card(
-            "image-open", "Open with", "Show NPI Gallery in the Open with list of Explorer", self.open_with_button
+            "image-open", "Open with", "Show Modern Photos in the Open with list of Explorer", self.open_with_button
         )
         self.open_with_card.setVisible(shell_registration.is_supported())
         self._refresh_open_with()
@@ -1197,14 +1197,14 @@ class SettingsPage(QWidget):
         self._card(
             "video", "Hardware acceleration",
             "Decode videos on the graphics processor. Automatic lets the system choose; pick a GPU to run "
-            "NPI Gallery on it (useful on laptops with integrated and dedicated graphics)",
+            "Modern Photos on it (useful on laptops with integrated and dedicated graphics)",
             self.hwaccel_dropdown,
         )
         self.restart_button = QPushButton("Restart")
         self.restart_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.restart_button.clicked.connect(self._restart)
         self.restart_card = self._card(
-            "info", "Restart to apply", "The new hardware acceleration setting is used the next time NPI Gallery starts",
+            "info", "Restart to apply", "The new hardware acceleration setting is used the next time Modern Photos starts",
             self.restart_button,
         )
         self.restart_card.setVisible(False)
@@ -1232,7 +1232,7 @@ class SettingsPage(QWidget):
         self.npi_switch.switch.toggled.connect(self._toggle_npi_open_with)
         self.npi_card = self._card(
             "box", "Quick open in file manager",
-            "Open .npi files in NPI Gallery from the file manager. Off: .npi files are not linked to the app",
+            "Open .npi files in Modern Photos from the file manager. Off: .npi files are not linked to the app",
             self.npi_switch,
         )
         self.npi_card.setVisible(shell_registration.is_supported())
@@ -1277,7 +1277,7 @@ class SettingsPage(QWidget):
         self._begin_page("about")
         self.about = AboutCard()
         self._column.addWidget(self.about)
-        self._section("About NPI Gallery", gap=16)
+        self._section("About Modern Photos", gap=16)
         for glyph, title, text in ABOUT_APP:
             self._card(glyph, title, text, None)
         self._section("Third party software", gap=16)
@@ -1290,7 +1290,7 @@ class SettingsPage(QWidget):
             None, "Each component keeps its own license",
             "The programs above belong to their authors and are used under the licenses named next to them. "
             "Their full texts are on the websites listed under each entry; the Inter license is also in "
-            "npigallery/assets/fonts. Qt and FFmpeg are used as separate libraries.",
+            "modernphotos/assets/fonts. Qt and FFmpeg are used as separate libraries.",
             None,
         )
         self._end_page()
@@ -1480,9 +1480,9 @@ class SettingsPage(QWidget):
         registered = shell_registration.is_registered()
         self.open_with_button.setText("Remove" if registered else "Add")
         self.open_with_card.description_label.setText(
-            "NPI Gallery is listed in Open with for photos and videos"
+            "Modern Photos is listed in Open with for photos and videos"
             if registered
-            else "Show NPI Gallery in the Open with list of Explorer for photos and videos"
+            else "Show Modern Photos in the Open with list of Explorer for photos and videos"
         )
 
     def _toggle_open_with(self) -> None:

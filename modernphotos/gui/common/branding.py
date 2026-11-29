@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
 
-APP_USER_MODEL_ID = "NpiGallery.Desktop"
+APP_USER_MODEL_ID = "ModernPhotos.Desktop"
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
 
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
@@ -17,7 +17,7 @@ DWMWA_TEXT_COLOR = 36
 
 
 def app_icon() -> QIcon:
-    for name in ("npi-gallery.ico", "icon.png"):
+    for name in ("modern-photos.ico", "icon.png"):
         icon = QIcon(str(ASSETS / name))
         if icon.availableSizes():
             return icon

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from npigallery.npi import (
+from modernphotos.npi import (
     NpiIntegrityError,
     NpiFormatError,
     pack_file,
@@ -14,8 +14,8 @@ from npigallery.npi import (
     unpack_file,
     verify_npi,
 )
-from npigallery.services.batch import dump_folder, restore_folder
-from npigallery.services.scanner import describe_media, has_media, media_subfolders, scan_folder
+from modernphotos.services.batch import dump_folder, restore_folder
+from modernphotos.services.scanner import describe_media, has_media, media_subfolders, scan_folder
 
 TAKEN = "2023:05:06 07:08:09"
 

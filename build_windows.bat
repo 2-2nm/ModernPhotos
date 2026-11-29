@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 rem ============================================================================
-rem  NPI Gallery - Windows build (PyInstaller)
+rem  Modern Photos - Windows build (PyInstaller)
 rem
-rem  Result: dist\NpiGallery\NpiGallery.exe   (or dist\NpiGallery.exe with ONEFILE=1)
+rem  Result: dist\Modern Photos\Modern Photos.exe   (or dist\Modern Photos.exe with ONEFILE=1)
 rem
 rem  Keeps the size down by
 rem    1. building in a fresh virtual environment that holds ONLY requirements.txt
@@ -14,13 +14,19 @@ rem    4. deleting Qt files that are never needed (software OpenGL, translations
 rem
 rem  Options (set them before running, e.g.  set ONEFILE=1 ^& build_windows.bat):
 rem    ONEFILE=1   one .exe instead of a folder (smaller download, slower start)
+rem    NOPAUSE=1   do not wait for a key at the end (for scripts); by default the window
+rem                stays open after an error, and after a build started with a double-click
 rem    WITH_AV=1   keep PyAV: video thumbnails in the gallery (video playback in
 rem                the viewer uses Qt Multimedia and does not need it)
 rem ================================================================================
 
 cd /d "%~dp0"
 
-set "APP_NAME=NPI Gallery"
+rem // started with a double-click? (then the window would close the moment the script ends)
+set "DBLCLICK=0"
+echo %cmdcmdline% | find /i "%~nx0" >nul && set "DBLCLICK=1"
+
+set "APP_NAME=Modern Photos"
 set "VENV=.buildvenv"
 if not defined ONEFILE set "ONEFILE=0"
 if not defined WITH_AV set "WITH_AV=1"
@@ -79,13 +85,13 @@ if "%ONEFILE%"=="1" set "MODE=--onefile"
 echo [3/4] Building %APP_NAME% (this takes a few minutes)...
 "%VPY%" -m PyInstaller --noconfirm --clean --noupx --windowed %MODE% ^
     --name "%APP_NAME%" ^
-    --icon "npigallery\assets\npi-gallery.ico" ^
-    --add-data "npigallery\assets\fonts;npigallery\assets\fonts" ^
-    --add-data "npigallery\assets\icon.png;npigallery\assets" ^
-    --add-data "npigallery\assets\npi-gallery.ico;npigallery\assets" ^
+    --icon "modernphotos\assets\modern-photos.ico" ^
+    --add-data "modernphotos\assets\fonts;modernphotos\assets\fonts" ^
+    --add-data "modernphotos\assets\icon.png;modernphotos\assets" ^
+    --add-data "modernphotos\assets\modern-photos.ico;modernphotos\assets" ^
     --copy-metadata PySide6 --copy-metadata Pillow --copy-metadata pillow-heif --copy-metadata Send2Trash ^
     !EXCL! ^
-    main.py || goto :fail
+    run.py || goto :fail
 
 rem // trim Qt files that are never loaded-
 rem (only possible for the folder build; with ONEFILE=1 they stay inside the .exe)
@@ -106,11 +112,13 @@ if "%ONEFILE%"=="1" (
 ) else (
     powershell -NoProfile -Command "'{0:N1} MB' -f ((Get-ChildItem '%OUT%' -Recurse | Measure-Object Length -Sum).Sum/1MB)"
 )
+if "%DBLCLICK%"=="1" if not "%NOPAUSE%"=="1" pause
 endlocal
 exit /b 0
 
 :fail
 echo.
-echo Build failed.
+echo  Build failed.
+if not "%NOPAUSE%"=="1" pause
 endlocal
 exit /b 1

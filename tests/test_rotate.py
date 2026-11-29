@@ -6,8 +6,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from npigallery.npi import pack_file, read_image_bytes, read_meta, verify_npi
-from npigallery.services.rotate import RotateError, rotate_file, rotate_image_bytes
+from modernphotos.npi import pack_file, read_image_bytes, read_meta, verify_npi
+from modernphotos.services.rotate import RotateError, rotate_file, rotate_image_bytes
 
 RED, BLUE = (230, 20, 20), (20, 20, 230)
 

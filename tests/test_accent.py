@@ -7,11 +7,11 @@ try:
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
 
-    from npigallery.config import APP_NAME
-    from npigallery.gui.theme import accent, theme
-    from npigallery.gui.settings.accent_picker import PAIR_GAP, AccentDialog, CustomColorDialog
-    from npigallery.gui.theme.preferences import prefs
-    from npigallery.gui.settings.page import SettingsPage
+    from modernphotos.config import APP_NAME
+    from modernphotos.gui.theme import accent, theme
+    from modernphotos.gui.settings.accent_picker import PAIR_GAP, AccentDialog, CustomColorDialog
+    from modernphotos.gui.theme.preferences import prefs
+    from modernphotos.gui.settings.page import SettingsPage
 
     HAS_PYSIDE = True
 except Exception:

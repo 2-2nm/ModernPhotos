@@ -8,8 +8,8 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from npigallery.npi import pack_file, read_record, verify_npi  # noqa: E402
-from npigallery.services import editing as ed  # noqa: E402
+from modernphotos.npi import pack_file, read_record, verify_npi  # noqa: E402
+from modernphotos.services import editing as ed  # noqa: E402
 
 SIZE = (400.0, 300.0)
 

@@ -1,6 +1,6 @@
 import unittest
 
-from npigallery.services.albums import AlbumStore
+from modernphotos.services.albums import AlbumStore
 
 
 class AlbumStoreTests(unittest.TestCase):

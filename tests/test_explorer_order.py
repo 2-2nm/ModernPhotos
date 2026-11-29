@@ -2,8 +2,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from npigallery.services import explorer_order
-from npigallery.services.scanner import MediaItem
+from modernphotos.services import explorer_order
+from modernphotos.services.scanner import MediaItem
 
 
 def item(name: str, mtime: int = 0, size: int = 0) -> MediaItem:

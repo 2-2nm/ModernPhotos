@@ -12,10 +12,10 @@ try:
     from PySide6.QtGui import QContextMenuEvent, QKeyEvent, QMouseEvent
     from PySide6.QtWidgets import QApplication, QWidgetAction
 
-    from npigallery.gui.main_window.window import MainWindow
-    from npigallery.gui.common.motion import PHOTO_MENU_DURATION, PHOTO_MENU_SLIDE, opens_upward
-    from npigallery.services.scanner import scan_folder
-    from npigallery.services.thumbcache import ThumbnailCache
+    from modernphotos.gui.main_window.window import MainWindow
+    from modernphotos.gui.common.motion import PHOTO_MENU_DURATION, PHOTO_MENU_SLIDE, opens_upward
+    from modernphotos.services.scanner import scan_folder
+    from modernphotos.services.thumbcache import ThumbnailCache
 
     HAS_PYSIDE = True
 except Exception:
@@ -72,7 +72,7 @@ class PhotoContextMenuTests(unittest.TestCase):
                 "Add to album",
                 "Rename",
                 "Open in File Explorer",
-                "Go to folder in NPI Gallery",
+                "Go to folder in Modern Photos",
                 "Delete",
             ],
         )

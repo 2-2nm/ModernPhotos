@@ -23,9 +23,9 @@ def _load_module(name: str, relative: str):
     return module
 
 
-policy = _load_module("viewer_cachepolicy", "npigallery/gui/viewer/cachepolicy.py")
+policy = _load_module("viewer_cachepolicy", "modernphotos/gui/viewer/cachepolicy.py")
 sys.path.insert(0, str(ROOT))
-from npigallery.npi.imaging import load_oriented_display, load_oriented_rgba, pixel_buffer  # noqa: E402
+from modernphotos.npi.imaging import load_oriented_display, load_oriented_rgba, pixel_buffer  # noqa: E402
 
 MB = 1024 * 1024
 
@@ -122,7 +122,7 @@ class QtMemoryTests(unittest.TestCase):
     def test_qimage_from_display_keeps_pixels_for_odd_widths(self):
         from PySide6.QtGui import QImage
 
-        from npigallery.gui.common.imageconv import qimage_from_display
+        from modernphotos.gui.common.imageconv import qimage_from_display
 
         for width in (1, 5, 37, 64):  # widths whose RGB rows are not a multiple of 4 bytes
             with self.subTest(width=width):
@@ -137,7 +137,7 @@ class QtMemoryTests(unittest.TestCase):
     def test_qimage_from_display_rgba_uses_rgba_format(self):
         from PySide6.QtGui import QImage
 
-        from npigallery.gui.common.imageconv import qimage_from_display
+        from modernphotos.gui.common.imageconv import qimage_from_display
 
         image = qimage_from_display(_photo((8, 4)).convert("RGBA"))
         self.assertEqual(image.format(), QImage.Format.Format_RGBA8888)
@@ -145,12 +145,12 @@ class QtMemoryTests(unittest.TestCase):
     def _view(self, name, size=8):
         from PySide6.QtGui import QImage
 
-        from npigallery.gui.viewer.loader import ViewData
+        from modernphotos.gui.viewer.loader import ViewData
 
         return ViewData(name, QImage(size, size, QImage.Format.Format_RGB888), size, size, 0, "-", "-", None)
 
     def test_release_empties_the_cache_and_ignores_late_results(self):
-        from npigallery.gui.viewer.loader import ViewerLoader
+        from modernphotos.gui.viewer.loader import ViewerLoader
 
         loader = ViewerLoader()
         loader._on_loaded("a", self._view("a"))
@@ -161,7 +161,7 @@ class QtMemoryTests(unittest.TestCase):
         self.assertEqual(len(loader._cache), 0)
 
     def test_cache_is_trimmed_by_bytes(self):
-        from npigallery.gui.viewer import loader as module
+        from modernphotos.gui.viewer import loader as module
 
         original = module.CACHE_BYTE_LIMIT
         module.CACHE_BYTE_LIMIT = 3 * 100 * 100 * 3 + 1  # room for three 100x100 RGB888 photos

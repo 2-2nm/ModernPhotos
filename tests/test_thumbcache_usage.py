@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from npigallery.services.thumbcache import ThumbnailCache
+from modernphotos.services.thumbcache import ThumbnailCache
 
 
 class ThumbnailCacheUsageTests(unittest.TestCase):
