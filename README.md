@@ -1,25 +1,34 @@
-# NPI Gallery
+# Modern Photos
 
-![VERSION](https://img.shields.io/badge/VERSION-0.1.271-ff6b6b?style=for-the-badge&labelColor=555555)
 ![PYTHON](https://img.shields.io/badge/PYTHON-3.10%2B-3776ab?style=for-the-badge&logo=python&logoColor=white&labelColor=555555)
 ![UI](https://img.shields.io/badge/UI-PYSIDE6-41cd52?style=for-the-badge&labelColor=555555)
 ![PLATFORM](https://img.shields.io/badge/PLATFORM-WINDOWS%2010%20%2F%2011-0078d4?style=for-the-badge&labelColor=555555)
 
-A fast, modern photo and video gallery for the folders you already have.
+A fast, modern photo and video gallery, inspired by the Windows Photos app but with a fresher look.
 
 <p align="center">
-  <img width="1920" height="1200" alt="image" src="https://github.com/user-attachments/assets/c30d0587-b89f-4dd8-9be6-72de52384d5a" />
-<img width="1920" height="1200" alt="Screenshot (1895)" src="https://github.com/user-attachments/assets/cce6a41a-8da5-4684-afc2-0d9d1cbb48b0" />
+  <img width="48%" alt="Screenshot (2007)" src="https://github.com/user-attachments/assets/89b7673c-34db-4dc5-81f4-e1f15a0b5536" />
+
+  <img width="48%" alt="Screenshot (2008)" src="https://github.com/user-attachments/assets/cf761d21-2510-42b4-8c13-d0c471ff1471" />
 
 </p>
-
-</div>
 
 ---
 
 ## What is it?
 
-NPI Gallery shows the photos and videos in the folders you pick, grouped by day in one smooth grid. Nothing is imported or copied: it reads your folders as they are, and picks up changes when you refresh. Open anything in an immersive viewer, sort things out with favourites and albums, and pack images into the compact `.npi` format when you want to save space.
+Modern Photos is a desktop gallery for Windows that shows the photos and videos in the folders you pick, grouped by day in one smooth grid. Nothing is imported or copied: it reads your folders as they are, and picks up changes when you refresh. Open anything in an immersive viewer, sort things out with favourites and albums, and pack images into the compact `.npi` format when you want to save space.
+
+Modern Photos is an independent project. It is not affiliated with or endorsed by Microsoft, and it does not use any code or assets from the Windows Photos app.
+
+### Inspired by Windows Photos, but more modern
+
+The layout will feel familiar if you have used the Windows Photos app: a sidebar for browsing, a day-by-day grid in the middle, and a full-window viewer for single items. Modern Photos keeps that familiar structure and brings it up to date:
+
+- **A more modern look**: a frameless window with rounded corners, smooth animations, and dark and light themes with your choice of accent colour
+- **Your own window background**: Mica, Acrylic or a picture of your own, with adjustable blur. The Mica and Acrylic effects are drawn by the app, so they also work on Windows 10
+- **Works with your folders, not a library**: no import step and no copies, so your files stay where they are
+- **More tools in one place**: albums that never touch your files, a duplicate finder, a built-in editor with filters, and `.npi` packing
 
 ## Features
 
@@ -49,21 +58,21 @@ The blur of Mica and manual Acrylic and how much of the window colour is laid ov
 Run from source (Python 3.10+):
 
 1. `pip install -r requirements.txt`
-2. `python main.py [folder]`
+2. `python run.py [folder]`
 3. Click **Add a Folder** in the sidebar to add your photo folders
 
 Build a Windows app:
 
 1. Run `build_windows.bat`
-2. Open `dist\NpiGallery\NpiGallery.exe`
+2. Open `dist\ModernPhotos\ModernPhotos.exe`
 
 ## Command line
 
 ```
-python -m npigallery dump <folder> [-o OUT] [--no-recursive] [--delete-originals]
-python -m npigallery restore <folder> [-o OUT] [--no-recursive] [--delete-npi]
-python -m npigallery verify <file-or-folder>...
-python -m npigallery info <file>
+python -m modernphotos dump <folder> [-o OUT] [--no-recursive] [--delete-originals]
+python -m modernphotos restore <folder> [-o OUT] [--no-recursive] [--delete-npi]
+python -m modernphotos verify <file-or-folder>...
+python -m modernphotos info <file>
 ```
 
 ## Keys
