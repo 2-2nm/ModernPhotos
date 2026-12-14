@@ -710,6 +710,45 @@ class ViewerWindow(QWidget):
         self._show_row(row)
         return True
 
+    def show_file(self, item: MediaItem) -> None:
+        if self.show_path(item.path):
+            return
+        self._items.append(item)
+        self._strip.set_items(self._items, self._row)
+        self._show_row(len(self._items) - 1)
+
+    def replace_items(self, items: list[MediaItem]) -> None:
+        if not self._items:
+            return
+        current = self._items[self._row]
+        key = self._key(current)
+        row = next((index for index, item in enumerate(items) if self._key(item) == key), None)
+        if row is None:
+            return
+        self._items = list(items)
+        self._items[row] = current
+        self._row = row
+        self._strip.set_items(self._items, row)
+        self._show_position()
+        self._prefetch()
+
+    def _show_position(self) -> None:
+        row, count = self._row, len(self._items)
+        item = self._items[row]
+        self._title.set_texts(item.name, geo.subtitle(item.sort_time, item.width, item.height))
+        self.setWindowTitle(f"{item.name}  ({row + 1}/{count})")
+        self._counter.set_text(f"{row + 1:,} of {count:,}")
+        self._strip.set_row(row)
+        self._actions.set_checked("favorite", self._is_favorite(item))
+        self._update_nav()
+        self._relayout()
+
+    def _prefetch(self) -> None:
+        row, count = self._row, len(self._items)
+        self._loader.want(
+            [self._items[r] for r in (row, row + 1, row - 1) if 0 <= r < count and not self._items[r].is_video]
+        )
+
     def _show_row(self, row: int) -> None:
         if not self._items:
             QTimer.singleShot(0, self.close)
@@ -722,17 +761,8 @@ class ViewerWindow(QWidget):
         item = self._items[row]
         if item.is_video and not self._auto_nav:
             self._start_shuffle_round(item)  # a video chosen by hand starts a new round
-        self._title.set_texts(item.name, geo.subtitle(item.sort_time, item.width, item.height))
-        self.setWindowTitle(f"{item.name}  ({row + 1}/{count})")
-        self._counter.set_text(f"{row + 1:,} of {count:,}")
-        self._strip.set_row(row)
-        self._actions.set_checked("favorite", self._is_favorite(item))
-        self._update_nav()
-        self._relayout()
-
-        # Videos are not decoded by the photo loader: it only prefetches the photos around the row.
-        wanted = [self._items[r] for r in (row, row + 1, row - 1) if 0 <= r < count and not self._items[r].is_video]
-        self._loader.want(wanted)
+        self._show_position()
+        self._prefetch()
         if item.is_video:
             self._show_video(item)
         else:

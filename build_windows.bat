@@ -1,6 +1,5 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-rem ============================================================================
 rem  Modern Photos - Windows build (PyInstaller)
 rem
 rem  Result: dist\Modern Photos\Modern Photos.exe   (or dist\Modern Photos.exe with ONEFILE=1)
@@ -18,7 +17,6 @@ rem    NOPAUSE=1   do not wait for a key at the end (for scripts); by default th
 rem                stays open after an error, and after a build started with a double-click
 rem    WITH_AV=1   keep PyAV: video thumbnails in the gallery (video playback in
 rem                the viewer uses Qt Multimedia and does not need it)
-rem ================================================================================
 
 cd /d "%~dp0"
 

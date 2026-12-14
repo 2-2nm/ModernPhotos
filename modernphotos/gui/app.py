@@ -10,8 +10,6 @@ from ..services.thumbcache import ThumbnailCache
 from .common.branding import app_icon, set_app_user_model_id
 from .common.hwdecode import configure as configure_hardware_decoding
 from .common.winperf import apply as apply_timer_tweaks
-from .gallery.view import GalleryView
-from .main_window.window import MainWindow
 from .quick_open import QuickOpen, Receiver, hand_over, media_arguments
 from .theme.preferences import prefs
 from .theme.theme import apply_theme
@@ -20,9 +18,13 @@ from .theme.theme import apply_theme
 class _TooltipFilter(QObject):
     """No hover pop-ups on buttons, menus and the sidebar; photo tiles keep their file info."""
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.keep: tuple[type, ...] = ()
+
     def eventFilter(self, watched, event) -> bool:
         if event.type() == QEvent.Type.ToolTip:
-            return not isinstance(watched.parent(), GalleryView) if hasattr(watched, "parent") else True
+            return not isinstance(watched.parent(), self.keep) if hasattr(watched, "parent") else True
         return False
 
 
@@ -50,6 +52,10 @@ def run(argv: list[str]) -> int:
     if media_paths:
         quick_open.open_paths(media_paths)
         return app.exec() if quick_open.has_viewers() else 0
+    from .gallery.view import GalleryView
+    from .main_window.window import MainWindow
+
+    tooltip_filter.keep = (GalleryView,)
     start_folder = None
     if len(argv) > 1 and Path(argv[1]).is_dir():
         start_folder = Path(argv[1])

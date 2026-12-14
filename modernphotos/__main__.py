@@ -1,6 +1,6 @@
 import sys
 
-COMMANDS = frozenset({"dump", "restore", "verify", "info", "register", "unregister"})
+COMMANDS = frozenset({"pack", "unpack", "dump", "restore", "verify", "info", "register", "unregister"})
 
 
 def main() -> int:
@@ -12,6 +12,10 @@ def main() -> int:
         from .cli import main as run_cli
 
         return run_cli(arguments)
+    from .handover import send
+
+    if send(arguments):
+        return 0
     profiling.mark("importing GUI modules (PySide6, Pillow, ...)")
     from .gui.app import run
 

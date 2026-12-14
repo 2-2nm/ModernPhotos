@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QWidget
 
 from ...config import cache_directory
 from ...filesystem import remove_file, unique_path, write_atomic
-from ...npi import read_image_bytes, read_meta
+from ...npi import NpiError, read_image_bytes, read_meta, rename_original
 from ...services.editing import save_edit
 from ...services.rotate import RotateError, rotate_file
 from ...services.scanner import describe_media
@@ -182,7 +182,7 @@ class ItemActionsMixin:
             self._rename_item(items[0])
 
     def _rename_item(self, item) -> None:
-        name = ask_text(self, "Rename", "File name", item.path.stem)
+        name = ask_text(self, "Rename", "File name", Path(item.name).stem)
         if name is None:
             return
         self._rename_to(item, name, self)
@@ -190,14 +190,16 @@ class ItemActionsMixin:
     def _rename_to(self, item, name: str, parent):
         """Rename `item` to `name` (the extension is kept). Returns the renamed item, or None when
         nothing was renamed; problems are reported on `parent`. Also used by the photo viewer."""
-        suffix = item.path.suffix
+        suffix = Path(item.name).suffix if item.is_npi else item.path.suffix
         cleaned = name.strip().rstrip(". ")
         if not cleaned or any(char in '\\/:*?"<>|' or ord(char) < 32 for char in cleaned):
             warn(parent, "Rename", 'That name is not valid. Avoid \\ / : * ? " < > |')
             return None
         new_name = cleaned if cleaned.casefold().endswith(suffix.casefold()) else f"{cleaned}{suffix}"
-        if new_name == item.path.name:
+        if new_name == (item.name if item.is_npi else item.path.name):
             return None
+        if item.is_npi:
+            return self._rename_packed(item, new_name, parent)
         target = item.path.with_name(new_name)
         if target.exists() and str(target).casefold() != str(item.path).casefold():
             warn(parent, "Rename", f"“{new_name}” already exists.")
@@ -228,6 +230,18 @@ class ItemActionsMixin:
             self._view.focus_row(row)
         self.reload()
         return replace(item, path=target, name=target.name)
+
+    def _rename_packed(self, item, new_name: str, parent):
+        """A packed photo is renamed inside its .npi; the file on disk keeps its (maybe random) name."""
+        try:
+            rename_original(item.path, new_name)
+        except (NpiError, OSError) as error:
+            warn(parent, "Rename", str(error))
+            return None
+        self._known = [replace(entry, name=new_name) if entry.path == item.path else entry for entry in self._known]
+        self._model.set_items(self._known, keep_scroll=True)
+        self.reload()
+        return replace(item, name=new_name)
 
     def _rotate_item(self, item, degrees: int, parent):
         """Rotate the photo's file clockwise by `degrees`. Returns the item as it is now, or None

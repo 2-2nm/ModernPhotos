@@ -38,6 +38,9 @@ DEFAULTS: dict[str, object] = {
     "window_mica_blur": 16,  # 0-24: how blurred the Mica wallpaper is
     "window_acrylic_blur": 6,  # 0-24: how blurred the manual Acrylic is
     "float_opacity": 100,  # 30-100: how opaque the floating panels of the main window are (top bar, search, timeline label, menus)
+    "similar_folder": "",  # Similar photos: the folder to look in ("" = the whole library)
+    "similar_subfolders": True,  # Similar photos: also look in the subfolders of that folder
+    "similar_level": 1,  # Similar photos: 0 strict | 1 balanced | 2 loose
     "video_hwaccel": "auto",  # auto | none | gpu:<vendor>:<device>  (applies after a restart)
 }
 

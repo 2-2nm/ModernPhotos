@@ -12,7 +12,7 @@ from .npi import (
     read_record,
     verify_npi,
 )
-from .services.batch import BatchResult, dump_folder, restore_folder
+from .services.batch import RANDOM_NAME_DIGITS, BatchResult, pack_folder, unpack_folder
 from .services import shell_registration
 from .services.scanner import iter_media_paths
 
@@ -37,19 +37,20 @@ def _optional_path(value: str | None) -> Path | None:
     return Path(value) if value else None
 
 
-def _handle_dump(args: argparse.Namespace) -> int:
-    result = dump_folder(
+def _handle_pack(args: argparse.Namespace) -> int:
+    result = pack_folder(
         Path(args.source),
         _optional_path(args.output),
         not args.no_recursive,
         args.delete_originals,
         _print_progress,
+        random_names=args.random_names,
     )
     return _report(result)
 
 
-def _handle_restore(args: argparse.Namespace) -> int:
-    result = restore_folder(
+def _handle_unpack(args: argparse.Namespace) -> int:
+    result = unpack_folder(
         Path(args.source),
         _optional_path(args.output),
         not args.no_recursive,
@@ -117,19 +118,24 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="modernphotos")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    dump = commands.add_parser("dump")
-    dump.add_argument("source")
-    dump.add_argument("-o", "--output")
-    dump.add_argument("--no-recursive", action="store_true")
-    dump.add_argument("--delete-originals", action="store_true")
-    dump.set_defaults(handler=_handle_dump)
+    pack = commands.add_parser("pack", aliases=["dump"])
+    pack.add_argument("source")
+    pack.add_argument("-o", "--output")
+    pack.add_argument("--no-recursive", action="store_true")
+    pack.add_argument("--delete-originals", action="store_true")
+    pack.add_argument(
+        "--random-names",
+        action="store_true",
+        help=f"name the .npi files with random {RANDOM_NAME_DIGITS}-digit numbers (the original names stay inside the files)",
+    )
+    pack.set_defaults(handler=_handle_pack)
 
-    restore = commands.add_parser("restore")
-    restore.add_argument("source")
-    restore.add_argument("-o", "--output")
-    restore.add_argument("--no-recursive", action="store_true")
-    restore.add_argument("--delete-npi", action="store_true")
-    restore.set_defaults(handler=_handle_restore)
+    unpack = commands.add_parser("unpack", aliases=["restore"])
+    unpack.add_argument("source")
+    unpack.add_argument("-o", "--output")
+    unpack.add_argument("--no-recursive", action="store_true")
+    unpack.add_argument("--delete-npi", action="store_true")
+    unpack.set_defaults(handler=_handle_unpack)
 
     verify = commands.add_parser("verify")
     verify.add_argument("paths", nargs="+")

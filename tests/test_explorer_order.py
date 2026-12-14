@@ -6,11 +6,8 @@ from modernphotos.services import explorer_order
 from modernphotos.services.scanner import MediaItem
 
 
-def item(name: str, mtime: int = 0, size: int = 0) -> MediaItem:
-    return MediaItem(
-        path=Path("C:/photos") / name, name=name, is_npi=False, size=size, sort_time=0.0,
-        format_label="", mtime_ns=mtime, file_size=size,
-    )
+def item(name: str) -> MediaItem:
+    return MediaItem(path=Path("C:/photos") / name, name=name, is_npi=False, size=0, sort_time=0.0, format_label="")
 
 
 def names(items):
@@ -18,29 +15,19 @@ def names(items):
 
 
 class ExplorerOrderTests(unittest.TestCase):
-    def test_sort_columns_are_parsed_with_their_direction(self):
-        self.assertEqual(
-            explorer_order.parse_sort_columns("prop:-System.DateModified;+System.ItemNameDisplay;"),
-            [("System.DateModified", True), ("System.ItemNameDisplay", False)],
-        )
-        self.assertEqual(explorer_order.parse_sort_columns(""), [])
+    def test_items_follow_the_view_order(self):
+        items = [item("a.jpg"), item("b.jpg"), item("c.jpg")]
+        order = [str(Path("C:/photos") / name) for name in ("c.jpg", "a.jpg", "b.jpg")]
+        self.assertEqual(names(explorer_order.apply_order(items, order)), ["c.jpg", "a.jpg", "b.jpg"])
 
-    def test_name_order_is_natural(self):
-        items = [item("img10.jpg"), item("img2.jpg"), item("img1.jpg")]
-        ordered = explorer_order.sort_like_explorer(items, [("System.ItemNameDisplay", False)])
-        self.assertEqual(names(ordered), ["img1.jpg", "img2.jpg", "img10.jpg"])
+    def test_items_missing_from_the_view_go_last(self):
+        items = [item("a.jpg"), item("b.jpg")]
+        order = [str(Path("C:/photos/b.jpg"))]
+        self.assertEqual(names(explorer_order.apply_order(items, order)), ["b.jpg", "a.jpg"])
 
-    def test_date_modified_descending_breaks_ties_by_name(self):
-        items = [item("b.jpg", 5), item("a.jpg", 5), item("c.jpg", 9)]
-        ordered = explorer_order.sort_like_explorer(items, [("System.DateModified", True)])
-        self.assertEqual(names(ordered), ["c.jpg", "a.jpg", "b.jpg"])
-
-    def test_a_column_that_cannot_be_reproduced_gives_nothing(self):
-        self.assertIsNone(explorer_order.sort_like_explorer([item("a.jpg")], [("System.Rating", False)]))
-
-    def test_without_an_explorer_window_nothing_is_reordered(self):
+    def test_without_explorer_there_is_no_order(self):
         with mock.patch.object(explorer_order, "is_supported", return_value=False):
-            self.assertIsNone(explorer_order.view_sort(Path("C:/photos"), Path("C:/photos/a.jpg")))
+            self.assertIsNone(explorer_order.view_order(Path("C:/photos/a.jpg")))
 
 
 if __name__ == "__main__":

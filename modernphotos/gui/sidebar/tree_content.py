@@ -3,7 +3,7 @@ import time
 from collections.abc import Iterable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QTreeWidgetItem
 
 from ...services.scanner import media_subfolders
@@ -64,6 +64,33 @@ class NavContentMixin:
         after = self.current_scope()
         if after != before:
             self.scope_selected.emit(after)
+
+    def refresh_folders(self, folders: list[Path], excluded: Iterable[Path] = ()) -> None:
+        """Read the folder tree from disk again (folders added or deleted outside the app).
+
+        What is open and what is selected stays so; a selected folder that no longer exists falls back to the gallery.
+        """
+        opened = [
+            str(item.data(0, PATH_ROLE))
+            for item in self._expanded_in(self._folders)
+            if item.data(0, KIND_ROLE) == "folder"
+        ]
+        scroll = self.verticalScrollBar().value()
+        self._created = {key for key in self._created if Path(key).is_dir()}
+        self.set_library(folders, excluded)
+        self.blockSignals(True)
+        try:
+            for key in sorted(opened, key=len):
+                item = self._find_folder(Path(key))
+                if item is None:
+                    continue
+                if item.childCount() == 0:
+                    self._add_placeholder(item)
+                item.setExpanded(True)
+                self._populate(item)
+        finally:
+            self.blockSignals(False)
+        QTimer.singleShot(0, lambda: self.verticalScrollBar().setValue(scroll))
 
     def _request_root_children(self) -> None:
         if self._roots_requested:

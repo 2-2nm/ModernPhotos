@@ -53,6 +53,12 @@ class ScanningMixin:
     def reload(self) -> None:
         self._start_scan(quiet=False)
 
+    def refresh(self) -> None:
+        """The Refresh command (Ctrl+Shift+R): the photos and the sidebar folders, which may have been added or
+        deleted outside the app. Other reloads (after a delete, a rename ...) leave the folder tree alone."""
+        self._sidebar.tree.refresh_folders(self._library, self._excluded)
+        self.reload()
+
     def _on_application_state(self, state) -> None:
         """Back in the app (say, after deleting photos in Explorer): re-check the disk quietly."""
         if state != Qt.ApplicationState.ApplicationActive or self._scan_deferred:

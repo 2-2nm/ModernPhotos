@@ -1,6 +1,7 @@
 import hashlib
 import io
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from ..filesystem import unique_path, write_atomic
@@ -41,6 +42,14 @@ def verify_npi(path: Path) -> NpiMeta:
     record = read_record(path)
     _check_payload(read_payload(path, record), record.meta)
     return record.meta
+
+
+def rename_original(path: Path, name: str) -> NpiMeta:
+    """Change the name the .npi remembers (the one the app shows and unpacking restores); the file keeps its name."""
+    record = read_record(path)
+    meta = replace(record.meta, original_name=Path(name).name)
+    write_npi(path, meta, record.exif, record.icc, record.thumbnail, read_payload(path, record))
+    return meta
 
 
 def read_image_bytes(path: Path) -> bytes:

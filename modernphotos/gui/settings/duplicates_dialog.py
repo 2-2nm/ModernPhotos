@@ -8,8 +8,8 @@ from the list for good; right after it an Undo bar brings it back.
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QImage, QPixmap
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
@@ -17,17 +17,44 @@ from ...filesystem import moves_to_trash
 from ...formatting import human_size
 from ...services.duplicates import DuplicateResult
 from ...services.scanner import MediaItem
-from ..common.dialogs import DialogCheck, ElidedLabel, FloatDialog, RoundedThumb, confirm, dialog_label, make_button
+from ..common.dialogs import DialogCheck, ElidedLabel, FloatDialog, confirm, dialog_label, make_button
 from ..common.icons import icon
 from ..common.motion import AnimatedMenu, SmoothScrollArea
+from .photo_preview import PhotoPreviewDialog, PhotoThumb, photo_facts
 
 PAGE_GROUPS = 8  # groups shown when the dialog opens
 LOAD_BATCH = 3  # groups added at a time while scrolling (small, so a batch never stalls the scroll)
 LOAD_AHEAD = 900  # px from the end of the list at which the next batch is added (before it is in view)
 THUMB_THREADS = 2
-COLUMNS = 5
-THUMB = 128
+COLUMNS = 4
+THUMB_W = 184
+THUMB_H = 138
 LIST_HEIGHT = 440
+
+EXACT_WORDS = {
+    "title": "Duplicate photos",
+    "empty": "No duplicates to review.",
+    "group": "{count} identical photos · {size} each",
+    "summary": "{count} {noun} of identical photos. Removing the copies frees {freeable}.",
+    "ignore": "Not a duplicate",
+    "group_ignored": "Group marked as not a duplicate.",
+    "file_ignored": "Photo marked as not a duplicate.",
+    "keep": "Keep",
+    "select": "Select all copies",
+    "remove": "Remove duplicates",
+}
+SIMILAR_WORDS = {
+    "title": "Similar photos",
+    "empty": "No similar photos to review.",
+    "group": "{count} similar photos",
+    "summary": "{count} {noun} of similar photos. The best photo of each group is suggested to keep.",
+    "ignore": "Not similar",
+    "group_ignored": "Group marked as not similar.",
+    "file_ignored": "Photo marked as not similar.",
+    "keep": "Best",
+    "select": "Select all but the best",
+    "remove": "Remove photos",
+}
 
 
 class _ThumbSignals(QObject):
@@ -68,8 +95,11 @@ class DuplicatesDialog(FloatDialog):
         thumbnail_for: Callable[[MediaItem], QImage | None],  # runs on a worker thread: must return a QImage
         delete_items: Callable[[list[MediaItem]], set[str]],
         parent=None,
+        similar: bool = False,
     ):
-        super().__init__("Duplicate photos", parent, width=780)
+        words = SIMILAR_WORDS if similar else EXACT_WORDS
+        super().__init__(words["title"], parent, width=860)
+        self._words = words
         self._thumbnail_for = thumbnail_for
         self._delete_items = delete_items  # asks the window to delete; returns the paths that are gone
         self._groups: list[list] = [[group.sha256, list(group.items)] for group in result.groups]
@@ -78,7 +108,7 @@ class DuplicatesDialog(FloatDialog):
         self._keep_paths: set[str] = set()
         self._group_paths: list[list[str]] = []
         self._pixmaps: dict[str, QPixmap | None] = {}
-        self._thumb_widgets: dict[str, list[RoundedThumb]] = {}  # waiting for their picture
+        self._thumb_widgets: dict[str, list[PhotoThumb]] = {}  # waiting for their picture
         self._thumb_requested: set[str] = set()
         self._thumb_signals = _ThumbSignals(self)
         self._thumb_signals.loaded.connect(self._on_thumb_loaded)
@@ -105,7 +135,7 @@ class DuplicatesDialog(FloatDialog):
         bar.rangeChanged.connect(self._maybe_load_more)
         self.body.addWidget(self._scroll)
 
-        self._empty = dialog_label("No duplicates to review.", "detail")
+        self._empty = dialog_label(self._words["empty"], "detail")
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty.setMinimumHeight(LIST_HEIGHT)
         self.body.addWidget(self._empty)
@@ -204,9 +234,9 @@ class DuplicatesDialog(FloatDialog):
         layout.setSpacing(8)
 
         header = QHBoxLayout()
-        title = QLabel(f"{len(items)} identical photos · {human_size(items[0].file_size)} each")
+        title = QLabel(self._words["group"].format(count=len(items), size=human_size(items[0].file_size)))
         title.setObjectName("CardTitle")
-        not_duplicate = make_button("Not a duplicate")
+        not_duplicate = make_button(self._words["ignore"])
         not_duplicate.clicked.connect(lambda _checked=False, s=sha: self._ignore_group(s))
         header.addWidget(title, 1)
         header.addWidget(not_duplicate)
@@ -217,22 +247,25 @@ class DuplicatesDialog(FloatDialog):
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(12)
         for index, item in enumerate(items):
-            grid.addWidget(self._photo_cell(sha, item, keep=index == 0), index // COLUMNS, index % COLUMNS)
+            grid.addWidget(self._photo_cell(sha, item, index == 0, items), index // COLUMNS, index % COLUMNS)
         for column in range(COLUMNS):
             grid.setColumnStretch(column, 0)
         grid.setColumnStretch(COLUMNS, 1)
         layout.addLayout(grid)
         return card
 
-    def _photo_cell(self, sha: str, item: MediaItem, keep: bool) -> QWidget:
+    def _photo_cell(self, sha: str, item: MediaItem, keep: bool, group: list[MediaItem]) -> QWidget:
         key = str(item.path)
         cell = QWidget()
-        cell.setFixedWidth(THUMB)
+        cell.setFixedWidth(THUMB_W)
         column = QVBoxLayout(cell)
         column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(3)
+        column.setSpacing(2)
 
-        thumb = RoundedThumb(THUMB, 10)
+        thumb = PhotoThumb(THUMB_W, THUMB_H, 10)
+        if keep:
+            thumb.set_badge(self._words["keep"])
+        thumb.clicked.connect(lambda i=item, g=group: self._preview(g, i))
         if key in self._pixmaps:
             thumb.set_pixmap(self._pixmaps[key])
         else:  # shows the placeholder now, the picture arrives from a worker thread
@@ -241,9 +274,13 @@ class DuplicatesDialog(FloatDialog):
                 self._thumb_requested.add(key)
                 self._thumb_pool.start(_ThumbTask(key, item, self._thumbnail_for, self._thumb_signals))
         column.addWidget(thumb)
-        column.addWidget(dialog_label("Keep" if keep else " ", "name"))
+        column.addSpacing(4)
+        facts, taken = photo_facts(item)
         column.addWidget(ElidedLabel(item.name, "CardTitle"))
+        column.addWidget(ElidedLabel(facts, "CardDesc"))
+        column.addWidget(ElidedLabel(taken, "CardDesc"))
         column.addWidget(ElidedLabel(str(item.path.parent), "CardDesc"))
+        column.addSpacing(2)
 
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
@@ -261,7 +298,7 @@ class DuplicatesDialog(FloatDialog):
         more.setIconSize(QSize(16, 16))
         more.setCursor(Qt.CursorShape.PointingHandCursor)
         more.setToolTip("More")
-        more.clicked.connect(lambda _checked=False, b=more, s=sha, i=item: self._photo_menu(b, s, i))
+        more.clicked.connect(lambda _checked=False, b=more, s=sha, i=item, g=group: self._photo_menu(b, s, i, g))
         bottom.addWidget(more)
         column.addLayout(bottom)
         return cell
@@ -277,15 +314,32 @@ class DuplicatesDialog(FloatDialog):
         self._thumb_pool.clear()  # thumbnails not started yet are dropped
         super().done(result)
 
-    def _photo_menu(self, button: QToolButton, sha: str, item: MediaItem) -> None:
+    def _photo_menu(self, button: QToolButton, sha: str, item: MediaItem, group: list[MediaItem]) -> None:
         menu = AnimatedMenu(self)
+        preview = menu.addAction(icon("zoom-in"), "Preview")
+        external = menu.addAction(icon("image-open"), "Open with default app")
+        external.setEnabled(not item.is_npi)
         folder = menu.addAction(icon("folder-open"), "Show in folder")
-        ignore = menu.addAction(icon("check"), "Not a duplicate")
+        ignore = menu.addAction(icon("check"), self._words["ignore"])
         chosen = menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
-        if chosen is folder:
+        if chosen is preview:
+            self._preview(group, item)
+        elif chosen is external:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(item.path)))
+        elif chosen is folder:
             self.show_in_folder_requested.emit(item)
         elif chosen is ignore:
             self._ignore_file(sha, item)
+
+    def _preview(self, group: list[MediaItem], item: MediaItem) -> None:
+        items = list(group)
+        index = next((i for i, other in enumerate(items) if other.path == item.path), 0)
+        dialog = PhotoPreviewDialog(items, index, self)
+        dialog.show_in_folder_requested.connect(self.show_in_folder_requested)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     # // summary and buttons
 
@@ -294,7 +348,7 @@ class DuplicatesDialog(FloatDialog):
         freeable = sum(items[0].file_size * (len(items) - 1) for _sha, items in self._groups)
         if count:
             noun = "group" if count == 1 else "groups"
-            self._summary.setText(f"{count} {noun} of identical photos. Removing the copies frees {human_size(freeable)}.")
+            self._summary.setText(self._words["summary"].format(count=count, noun=noun, freeable=human_size(freeable)))
         else:
             self._summary.setText("")
         self._scroll.setVisible(count > 0)
@@ -308,7 +362,7 @@ class DuplicatesDialog(FloatDialog):
             self._selected_label.setText("Tick the photos to remove. One photo of each group always stays.")
         self._delete_button.setEnabled(bool(chosen))
         every_copy = self._every_copy_ticked()
-        self._select_button.setText("Clear selection" if every_copy else "Select all copies")
+        self._select_button.setText("Clear selection" if every_copy else self._words["select"])
         self._select_button.setEnabled(bool(self._checks))
 
     def _every_copy_ticked(self) -> bool:
@@ -349,7 +403,7 @@ class DuplicatesDialog(FloatDialog):
         noun = "photo" if len(items) == 1 else "photos"
         if not confirm(
             self,
-            "Remove duplicates",
+            self._words["remove"],
             f"Move {len(items)} {noun} {where}? At least one photo of each group stays.",
             ok_text="Move to Recycle Bin" if moves_to_trash() else "Delete",
             danger=True,
@@ -380,7 +434,7 @@ class DuplicatesDialog(FloatDialog):
         items = self._groups[position][1]
         del self._groups[position]
         self.ignore_group_requested.emit(sha)
-        self._offer_undo("Group marked as not a duplicate.", ("group", sha, position, items))
+        self._offer_undo(self._words["group_ignored"], ("group", sha, position, items))
         self._render()
 
     def _ignore_file(self, sha: str, item: MediaItem) -> None:
@@ -394,7 +448,7 @@ class DuplicatesDialog(FloatDialog):
         else:
             del self._groups[position]
         self.ignore_file_requested.emit(str(item.path), sha)
-        self._offer_undo("Photo marked as not a duplicate.", ("file", sha, position, before, str(item.path)))
+        self._offer_undo(self._words["file_ignored"], ("file", sha, position, before, str(item.path)))
         self._render()
 
     def _offer_undo(self, text: str, action: tuple) -> None:

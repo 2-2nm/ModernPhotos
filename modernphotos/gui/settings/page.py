@@ -66,6 +66,9 @@ CATEGORIES = [
 CARD_RADIUS = 4
 DUPLICATES_TEXT = "Find photos that are exact copies of each other, so the extra copies can be removed to free up space"
 IGNORED_TEXT = "Groups and photos you mark as not a duplicate are remembered here"
+SIMILAR_TEXT = "Find photos that look alike, such as resized, edited or re-saved versions of the same picture"
+SIMILAR_IGNORED_TEXT = "Groups and photos you mark as not similar are remembered here"
+SIMILAR_LEVELS = ("Strict", "Balanced", "Loose")
 FADE_HEIGHT = 500  # px of dimming at the top and bottom edge of a page; the content scrolls through it
 DETAIL_INDENT = 58
 
@@ -1011,6 +1014,33 @@ class HiddenFoldersDialog(FloatDialog):
         self.refit()
 
 
+class _LevelControl(QWidget):
+    """Compact three-step slider + the name of the step, the right-hand control of a setting card."""
+
+    def __init__(self, value: int, parent=None):
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(16)
+        self.slider = SmoothSlider(Qt.Orientation.Horizontal)
+        self.slider.setObjectName("SettingSlider")
+        self.slider.setRange(0, len(SIMILAR_LEVELS) - 1)
+        self.slider.setValue(max(0, min(len(SIMILAR_LEVELS) - 1, value)))
+        self.slider.setFixedWidth(200)
+        self.slider.setCursor(Qt.CursorShape.PointingHandCursor)
+        row.addWidget(self.slider, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.value_label = QLabel()
+        self.value_label.setObjectName("CardState")
+        self.value_label.setMinimumWidth(64)
+        self.value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(self.value_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.slider.valueChanged.connect(self._show_value)
+        self._show_value(self.slider.value())
+
+    def _show_value(self, value: int) -> None:
+        self.value_label.setText(SIMILAR_LEVELS[max(0, min(len(SIMILAR_LEVELS) - 1, value))])
+
+
 class SettingsPage(QWidget):
     """Category list on the left; on the right ONE long column with every category, one under the other.
 
@@ -1024,6 +1054,11 @@ class SettingsPage(QWidget):
     find_duplicates_requested = Signal()
     review_duplicates_requested = Signal()
     reset_ignored_requested = Signal()
+    find_similar_requested = Signal()
+    review_similar_requested = Signal()
+    reset_ignored_similar_requested = Signal()
+    similar_scope_changed = Signal()
+    similar_level_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1212,18 +1247,18 @@ class SettingsPage(QWidget):
 
         # Files: convert whole folders to .npi and back
         self._begin_page("files")
-        self.dump_button = QPushButton("Dump folder...")
+        self.dump_button = QPushButton("Pack folder...")
         self.dump_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.dump_button.clicked.connect(self.dump_requested)
         self._card(
-            "export", "Dump folder to .npi",
+            "export", "Pack folder to .npi",
             "Convert the images in a folder (and its subfolders) to .npi files", self.dump_button,
         )
-        self.restore_button = QPushButton("Restore folder...")
+        self.restore_button = QPushButton("Unpack folder...")
         self.restore_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.restore_button.clicked.connect(self.restore_requested)
         self._card(
-            "import", "Restore folder from .npi",
+            "import", "Unpack folder from .npi",
             "Turn the .npi files in a folder (and its subfolders) back into regular images", self.restore_button,
         )
 
@@ -1271,6 +1306,60 @@ class SettingsPage(QWidget):
             "eye", "Ignored duplicates", IGNORED_TEXT, self.reset_ignored_button,
         )
         self.reset_ignored_button.setEnabled(False)
+
+        self._section("Similar photos", gap=24)
+        self.review_similar_button = QPushButton("Review")
+        self.review_similar_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.review_similar_button.setEnabled(False)
+        self.review_similar_button.clicked.connect(self.review_similar_requested)
+        self.find_similar_button = QPushButton("Find similar")
+        self.find_similar_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.find_similar_button.clicked.connect(self.find_similar_requested)
+        similar_buttons = QWidget()
+        similar_row = QHBoxLayout(similar_buttons)
+        similar_row.setContentsMargins(0, 0, 0, 0)
+        similar_row.setSpacing(8)
+        similar_row.addWidget(self.review_similar_button)
+        similar_row.addWidget(self.find_similar_button)
+        self.similar_card = self._card("search", "Find similar photos", SIMILAR_TEXT, similar_buttons)
+
+        self.similar_library_button = QPushButton("Whole library")
+        self.similar_library_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.similar_library_button.clicked.connect(self._use_whole_library)
+        self.similar_folder_button = QPushButton("Choose folder...")
+        self.similar_folder_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.similar_folder_button.clicked.connect(self._choose_similar_folder)
+        scope_buttons = QWidget()
+        scope_row = QHBoxLayout(scope_buttons)
+        scope_row.setContentsMargins(0, 0, 0, 0)
+        scope_row.setSpacing(8)
+        scope_row.addWidget(self.similar_library_button)
+        scope_row.addWidget(self.similar_folder_button)
+        self.similar_scope_card = self._card("folder-search", "Where to look", "The whole library", scope_buttons)
+
+        self.similar_subfolders_switch = SwitchRow(p.get("similar_subfolders"))
+        self.similar_subfolders_switch.switch.toggled.connect(self._on_similar_subfolders)
+        self.similar_subfolders_card = self._card(
+            "folder", "Include subfolders", "Also look in the folders inside the chosen folder",
+            self.similar_subfolders_switch,
+        )
+
+        self.similar_level = _LevelControl(p.get("similar_level"))
+        self.similar_level.slider.valueChanged.connect(self._on_similar_level)
+        self._card(
+            "filter", "Sensitivity",
+            "Strict finds almost identical photos. Loose also finds photos that only resemble each other",
+            self.similar_level,
+        )
+
+        self.reset_similar_button = QPushButton("Reset")
+        self.reset_similar_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.reset_similar_button.clicked.connect(self.reset_ignored_similar_requested)
+        self.similar_ignored_card = self._card(
+            "eye", "Ignored similar photos", SIMILAR_IGNORED_TEXT, self.reset_similar_button,
+        )
+        self.reset_similar_button.setEnabled(False)
+        self._refresh_similar_scope()
         self._end_page()
 
         # About
@@ -1556,6 +1645,73 @@ class SettingsPage(QWidget):
         else:
             self.ignored_card.description_label.setText(IGNORED_TEXT)
         self.reset_ignored_button.setEnabled(count > 0)
+
+    def _refresh_similar_scope(self) -> None:
+        folder = prefs().get("similar_folder")
+        self.similar_scope_card.description_label.setText(
+            folder or "The whole library. Choose a folder to look only in that folder"
+        )
+        self.similar_library_button.setEnabled(bool(folder))
+        self.similar_subfolders_card.setEnabled(bool(folder))
+
+    def _choose_similar_folder(self) -> None:
+        store = prefs()
+        start = store.get("similar_folder") or str(Path.home())
+        chosen = QFileDialog.getExistingDirectory(self.window(), "Choose a folder to look in", start)
+        if not chosen:
+            return
+        store.set("similar_folder", str(Path(chosen)))
+        self._refresh_similar_scope()
+        self.similar_scope_changed.emit()
+
+    def _use_whole_library(self) -> None:
+        store = prefs()
+        if not store.get("similar_folder"):
+            return
+        store.set("similar_folder", "")
+        self._refresh_similar_scope()
+        self.similar_scope_changed.emit()
+
+    def _on_similar_subfolders(self, on: bool) -> None:
+        prefs().set("similar_subfolders", bool(on))
+        self.similar_scope_changed.emit()
+
+    def _on_similar_level(self, value: int) -> None:
+        prefs().set("similar_level", int(value))
+        self.similar_level_changed.emit()
+
+    def set_similar_summary(self, groups: int, scanned: bool) -> None:
+        """Say what the last scan found, in the card's description; Review is only enabled with something to review."""
+        if groups:
+            noun = "group" if groups == 1 else "groups"
+            text = f"{groups} {noun} of similar photos. Nothing is removed until you tick the photos."
+        elif scanned:
+            text = "No similar photos were found. A looser sensitivity may find more."
+        else:
+            text = SIMILAR_TEXT
+        self.similar_card.description_label.setText(text)
+        self.review_similar_button.setEnabled(groups > 0)
+
+    def set_similar_progress(self, text: str | None) -> None:
+        """While scanning: a progress line in the description, and the scope controls locked; None when finished."""
+        busy = text is not None
+        self.find_similar_button.setEnabled(not busy)
+        self.find_similar_button.setText("Scanning..." if busy else "Find similar")
+        self.similar_folder_button.setEnabled(not busy)
+        self.similar_library_button.setEnabled(not busy and bool(prefs().get("similar_folder")))
+        self.similar_subfolders_switch.setEnabled(not busy)
+        if busy:
+            self.similar_card.description_label.setText(text)
+
+    def set_similar_ignored_count(self, count: int) -> None:
+        if count:
+            noun = "entry" if count == 1 else "entries"
+            self.similar_ignored_card.description_label.setText(
+                f"{count} {noun} marked as not similar. Reset to let them be found again."
+            )
+        else:
+            self.similar_ignored_card.description_label.setText(SIMILAR_IGNORED_TEXT)
+        self.reset_similar_button.setEnabled(count > 0)
 
     def set_hidden_folders(self, folders: list[Path]) -> None:
         """Update the Hidden folders card (and open dialog, if any) in Settings > General."""

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...services.batch import BatchResult, dump_folder, restore_folder
+from ...services.batch import RANDOM_NAME_DIGITS, BatchResult, pack_folder, unpack_folder
 from ..common.dialogs import (
     DialogCheck,
     FloatDialog,
@@ -33,14 +33,16 @@ _MAX_LISTED_FAILURES = 4
 
 
 class BatchMode(Enum):
-    DUMP = "dump"
-    RESTORE = "restore"
+    PACK = "pack"
+    UNPACK = "unpack"
+    DUMP = "pack"  # the old names stay as aliases
+    RESTORE = "unpack"
 
 
 class BatchDialog(FloatDialog):
     def __init__(self, mode: BatchMode, initial_folder: Path | None, parent=None):
-        dumping = mode is BatchMode.DUMP
-        super().__init__("Dump folder to .npi" if dumping else "Restore folder from .npi", parent)
+        dumping = mode is BatchMode.PACK
+        super().__init__("Pack folder to .npi" if dumping else "Unpack folder from .npi", parent)
         self._mode = mode
         self._dumping = dumping
         self._worker: BatchWorker | None = None
@@ -57,8 +59,11 @@ class BatchDialog(FloatDialog):
         self._custom_output = DialogCheck("Write to a different folder")
         self._custom_output.toggled.connect(self._apply_output_state)
         self._delete = DialogCheck(
-            "Delete original images after they are verified" if dumping else "Delete .npi files after restoring"
+            "Delete original images after they are verified" if dumping else "Delete .npi files after unpacking"
         )
+        self._random_names = DialogCheck(f"Rename files to random {RANDOM_NAME_DIGITS}-digit numbers")
+        self._random_names.setToolTip("The original name stays inside the .npi and is still shown in the app")
+        self._random_names.setVisible(dumping)
 
         self._output = make_input()
         self._output.setPlaceholderText("Output folder")
@@ -98,6 +103,7 @@ class BatchDialog(FloatDialog):
         options.addWidget(self._recursive)
         options.addWidget(self._custom_output)
         options.addWidget(self._output_row)
+        options.addWidget(self._random_names)
         options.addWidget(self._delete)
         self.body.addLayout(options)
 
@@ -151,6 +157,7 @@ class BatchDialog(FloatDialog):
             self._source_browse,
             self._custom_output,
             self._recursive,
+            self._random_names,
             self._delete,
             self._start,
         ):
@@ -161,9 +168,15 @@ class BatchDialog(FloatDialog):
 
     def _build_job(self, source: Path, destination: Path | None):
         common = {"destination_dir": destination, "recursive": self._recursive.isChecked()}
-        if self._mode is BatchMode.DUMP:
-            return partial(dump_folder, source, delete_originals=self._delete.isChecked(), **common)
-        return partial(restore_folder, source, delete_npi=self._delete.isChecked(), **common)
+        if self._mode is BatchMode.PACK:
+            return partial(
+                pack_folder,
+                source,
+                delete_originals=self._delete.isChecked(),
+                random_names=self._random_names.isChecked(),
+                **common,
+            )
+        return partial(unpack_folder, source, delete_npi=self._delete.isChecked(), **common)
 
     def _start_batch(self) -> None:
         source = Path(self._source.text().strip())
@@ -213,8 +226,8 @@ class BatchDialog(FloatDialog):
             skipped = f"Skipped {self._skipped:,} (already .npi)"
         else:
             head = f"Processed {self._done:,} of {total}"
-            ok = f"Restored {self._processed:,}"
-            skipped = f"Skipped {self._skipped:,} (already restored)"
+            ok = f"Unpacked {self._processed:,}"
+            skipped = f"Skipped {self._skipped:,} (already unpacked)"
         if cancelled:
             head += " - cancelled"
         self._line_done.setText(head)

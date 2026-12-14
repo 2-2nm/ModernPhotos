@@ -42,6 +42,7 @@ from .frameless import FramelessMixin, IS_WINDOWS
 from .item_actions import ItemActionsMixin
 from .library import LibraryMixin
 from .scanning import ScanningMixin
+from .similar import SimilarMixin
 from .toolbar import ToolbarMixin
 from .top_bar import PILL_HEIGHT, TopBar
 from .viewing import ViewingMixin
@@ -59,6 +60,7 @@ class MainWindow(
     ItemActionsMixin,
     ContextMenuMixin,
     DuplicatesMixin,
+    SimilarMixin,
     ViewingMixin,
     QMainWindow,
 ):
@@ -89,6 +91,7 @@ class MainWindow(
         self._cache = cache
         self._index = MediaIndex(media_index_path())
         self._init_duplicates()
+        self._init_similar()
         self._library: list[Path] = self._load_library(start_folder)
         self._excluded: list[Path] = self._load_excluded()
         self._scan_worker: ScanWorker | None = None
@@ -159,6 +162,7 @@ class MainWindow(
         self._settings_page.restore_folder_requested.connect(self._restore_folder)
         self._settings_page.set_hidden_folders(self._visible_excluded())
         self._connect_duplicates()
+        self._connect_similar()
         self._stack = QStackedWidget()
         self._stack.addWidget(self._gallery_page)
         self._stack.addWidget(self._settings_page)
@@ -196,8 +200,8 @@ class MainWindow(
     # construction
 
     def _build_actions(self) -> None:
-        self._refresh_action = self._action("Refresh", "Ctrl+Shift+R", self.reload)
-        self._dump_action = self._action("Dump folder to .npi...", "Ctrl+D", lambda: self._open_batch(BatchMode.DUMP))
+        self._refresh_action = self._action("Refresh", "Ctrl+Shift+R", self.refresh)
+        self._dump_action = self._action("Pack folder to .npi...", "Ctrl+D", lambda: self._open_batch(BatchMode.DUMP))
         self._restore_action = self._action(
             "Restore folder from .npi...", "Ctrl+R", lambda: self._open_batch(BatchMode.RESTORE)
         )
@@ -757,6 +761,7 @@ class MainWindow(
         self._save_window_state()
         self._stop_scan()
         self._stop_duplicates()
+        self._stop_similar()
         self._loader.shutdown()
         self._cache.close()
         event.accept()

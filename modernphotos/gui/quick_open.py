@@ -1,8 +1,7 @@
-import getpass
 import json
 import os
-import re
 import sys
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -11,9 +10,10 @@ from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QImage, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
-from ..config import APP_NAME, media_index_path, thumbnail_database_path
+from ..config import media_index_path, thumbnail_database_path
 from ..filesystem import remove_file
-from ..npi import is_video_path
+from ..handover import server_name
+from ..npi import NpiError, is_video_path, rename_original
 from ..services import explorer_order
 from ..services.index import MediaIndex
 from ..services.rotate import RotateError, rotate_file
@@ -37,13 +37,8 @@ def media_arguments(argv: list[str]) -> list[Path]:
     for value in argv[1:]:
         path = Path(value)
         if path.is_file() and is_media_path(path):
-            paths.append(path.resolve())
+            paths.append(Path(os.path.abspath(value)))
     return paths
-
-
-def _server_name() -> str:
-    user = re.sub(r"[^A-Za-z0-9_]", "_", getpass.getuser())
-    return f"{APP_NAME}-{user}-open"
 
 
 def hand_over(paths: list[Path]) -> bool:
@@ -57,7 +52,7 @@ def hand_over(paths: list[Path]) -> bool:
         except (OSError, AttributeError):
             pass
     socket = QLocalSocket()
-    socket.connectToServer(_server_name())
+    socket.connectToServer(server_name())
     if not socket.waitForConnected(HANDOVER_TIMEOUT_MS):
         return False
     socket.write(json.dumps([str(path) for path in paths]).encode("utf-8"))
@@ -75,7 +70,7 @@ class Receiver(QObject):
         self._server = QLocalServer(self)
         self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self._server.newConnection.connect(self._accept)
-        self.listening = self._server.listen(_server_name())
+        self.listening = self._server.listen(server_name())
 
     def _accept(self) -> None:
         while self._server.hasPendingConnections():
@@ -85,6 +80,7 @@ class Receiver(QObject):
             socket.disconnected.connect(lambda socket=socket, buffer=buffer: self._finish(socket, bytes(buffer)))
 
     def _finish(self, socket: QLocalSocket, data: bytes) -> None:
+        data += socket.readAll().data()
         socket.deleteLater()
         try:
             values = json.loads(data.decode("utf-8"))
@@ -98,6 +94,7 @@ class Receiver(QObject):
 
 class QuickOpen(QObject):
     thumbnails_changed = Signal()  # the viewer repaints its filmstrip when this fires
+    neighbours_ready = Signal(object, list)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -106,6 +103,7 @@ class QuickOpen(QObject):
         self._loader: ThumbnailLoader | None = None
         self._pixmaps: dict[str, QPixmap] = {}
         self._failed: set[str] = set()
+        self.neighbours_ready.connect(self._apply_neighbours)
         if parent is not None and hasattr(parent, "aboutToQuit"):
             parent.aboutToQuit.connect(self._shutdown)
 
@@ -120,22 +118,25 @@ class QuickOpen(QObject):
             if key != folder_key:
                 continue
             if now - opened_at > SAME_BATCH_SECONDS:
-                viewer.show_path(path)
+                clicked = describe_media(path)
+                if clicked is not None:
+                    viewer.show_file(clicked)
+                    self._load_neighbours(viewer, path)
             self._raise(viewer)
             return
         if is_video_path(path) and not video_playback_available():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
             return
-        built = self._build_items(path)
-        if built is None:
+        clicked = describe_media(path)
+        if clicked is None:
             warn(None, "Open", f"“{path.name}” can't be opened.")
             return
-        items, row = built
-        viewer = ViewerWindow(items, row, None, hooks=self._hooks())
+        viewer = ViewerWindow([clicked], 0, None, hooks=self._hooks())
         self._viewers.append((viewer, folder_key, now))
         viewer.closed.connect(lambda viewer=viewer: self._forget(viewer))
         viewer.show()
         self._raise(viewer)
+        self._load_neighbours(viewer, path)
 
     def has_viewers(self) -> bool:
         return bool(self._viewers)
@@ -150,31 +151,30 @@ class QuickOpen(QObject):
         viewer.raise_()
         viewer.activateWindow()
 
-    def _build_items(self, path: Path) -> tuple[list[MediaItem], int] | None:
-        clicked = describe_media(path)
-        if clicked is None:
-            return None
+    def _load_neighbours(self, viewer: ViewerWindow, path: Path) -> None:
+        def work() -> None:
+            items = self._neighbours(path)
+            try:
+                self.neighbours_ready.emit(viewer, items)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _apply_neighbours(self, viewer: ViewerWindow, items: list) -> None:
+        if any(entry[0] is viewer for entry in self._viewers):
+            viewer.replace_items(items)
+
+    @staticmethod
+    def _neighbours(path: Path) -> list[MediaItem]:
         known: dict[str, MediaItem] = {}
         try:
             known = {str(item.path): item for item in MediaIndex(media_index_path()).load([path.parent])}
         except OSError:
             pass
         items = scan_folder(path.parent, recursive=False, known=known)
-        items = self._in_explorer_order(items, path)
-        target = os.path.normcase(str(path))
-        row = next((index for index, item in enumerate(items) if os.path.normcase(str(item.path)) == target), None)
-        if row is None:
-            items.insert(0, clicked)
-            row = 0
-        return items, row
-
-    @staticmethod
-    def _in_explorer_order(items: list[MediaItem], clicked: Path) -> list[MediaItem]:
-        """Neighbours as the file manager shows them, when an Explorer window is open on this folder."""
-        columns = explorer_order.view_sort(clicked.parent, clicked)
-        if not columns:
-            return items
-        return explorer_order.sort_like_explorer(items, columns) or items
+        order = explorer_order.view_order(path)
+        return explorer_order.apply_order(items, order) if order else items
 
     def _hooks(self) -> ViewerHooks:
         return ViewerHooks(
@@ -237,14 +237,21 @@ class QuickOpen(QObject):
         return True
 
     def _rename(self, item: MediaItem, name: str, parent) -> MediaItem | None:
-        suffix = item.path.suffix
+        suffix = Path(item.name).suffix if item.is_npi else item.path.suffix
         cleaned = name.strip().rstrip(". ")
         if not cleaned or any(char in INVALID_NAME_CHARACTERS or ord(char) < 32 for char in cleaned):
             warn(parent, "Rename", f"That name is not valid. Avoid {' '.join(INVALID_NAME_CHARACTERS)}")
             return None
         new_name = cleaned if cleaned.casefold().endswith(suffix.casefold()) else f"{cleaned}{suffix}"
-        if new_name == item.path.name:
+        if new_name == (item.name if item.is_npi else item.path.name):
             return None
+        if item.is_npi:
+            try:
+                rename_original(item.path, new_name)
+            except (NpiError, OSError) as error:
+                warn(parent, "Rename", str(error))
+                return None
+            return replace(item, name=new_name)
         target = item.path.with_name(new_name)
         if target.exists() and str(target).casefold() != str(item.path).casefold():
             warn(parent, "Rename", f"“{new_name}” already exists.")
