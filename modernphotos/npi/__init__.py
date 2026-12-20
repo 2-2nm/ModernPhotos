@@ -5,6 +5,7 @@ from .codec import (
     rename_original,
     restore_target,
     unpack_file,
+    upgrade_npi,
     verify_npi,
 )
 from .container import read_meta, read_payload, read_record, write_npi
@@ -62,6 +63,7 @@ __all__ = [
     "rename_original",
     "restore_target",
     "unpack_file",
+    "upgrade_npi",
     "video_support_available",
     "verify_npi",
     "write_npi",

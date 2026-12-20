@@ -41,6 +41,7 @@ DEFAULTS: dict[str, object] = {
     "similar_folder": "",  # Similar photos: the folder to look in ("" = the whole library)
     "similar_subfolders": True,  # Similar photos: also look in the subfolders of that folder
     "similar_level": 1,  # Similar photos: 0 strict | 1 balanced | 2 loose
+    "markup_pens": "",  # Markup tool: color, size and shape of each pen (JSON)
     "video_hwaccel": "auto",  # auto | none | gpu:<vendor>:<device>  (applies after a restart)
 }
 

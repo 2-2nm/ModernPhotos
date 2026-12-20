@@ -10,6 +10,7 @@ from .npi import (
     read_exif_tags,
     read_image_bytes,
     read_record,
+    upgrade_npi,
     verify_npi,
 )
 from .services.batch import RANDOM_NAME_DIGITS, BatchResult, pack_folder, unpack_folder
@@ -76,11 +77,31 @@ def _handle_verify(args: argparse.Namespace) -> int:
     return 1 if failures else 0
 
 
+def _handle_upgrade(args: argparse.Namespace) -> int:
+    upgraded = skipped = failures = 0
+    for target in map(Path, args.paths):
+        paths = [target] if target.is_file() else list(iter_media_paths(target))
+        for path in paths:
+            if not is_npi_path(path):
+                continue
+            try:
+                if upgrade_npi(path):
+                    upgraded += 1
+                else:
+                    skipped += 1
+            except (NpiError, OSError) as error:
+                failures += 1
+                print(f"FAILED {path}: {error}")
+    print(f"upgraded: {upgraded}  already scrambled: {skipped}  failed: {failures}")
+    return 1 if failures else 0
+
+
 def _handle_info(args: argparse.Namespace) -> int:
     path = Path(args.path)
     if is_npi_path(path):
-        meta = read_record(path).meta
-        print("container      : npi")
+        record = read_record(path)
+        meta = record.meta
+        print(f"container      : npi v{record.version}" + ("" if record.version >= 2 else " (readable; run upgrade)"))
         print(f"original name  : {meta.original_name}")
         print(f"original format: {meta.image_format.name}")
         print(f"original size  : {human_size(meta.size)}")
@@ -140,6 +161,10 @@ def build_parser() -> argparse.ArgumentParser:
     verify = commands.add_parser("verify")
     verify.add_argument("paths", nargs="+")
     verify.set_defaults(handler=_handle_verify)
+
+    upgrade = commands.add_parser("upgrade", help="rewrite old readable .npi files so their metadata and image are scrambled")
+    upgrade.add_argument("paths", nargs="+")
+    upgrade.set_defaults(handler=_handle_upgrade)
 
     info = commands.add_parser("info")
     info.add_argument("path")

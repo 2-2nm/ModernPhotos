@@ -518,6 +518,45 @@ class VideoMathTests(unittest.TestCase):
         self.assertEqual(geo.seek_zone(800, 1000), 1)
         self.assertEqual(geo.seek_zone(10, 0), 0)
 
+    def test_seek_zones_start_after_the_info_card(self):
+        # card covers 0..304 of a 1304 wide window: the photo area is 1000 wide, its fifth is 200
+        self.assertEqual(geo.seek_zone(100, 1304, 304), 0)  # over the card
+        self.assertEqual(geo.seek_zone(304, 1304, 304), -1)
+        self.assertEqual(geo.seek_zone(504, 1304, 304), -1)
+        self.assertEqual(geo.seek_zone(505, 1304, 304), 0)
+        self.assertEqual(geo.seek_zone(1103, 1304, 304), 0)
+        self.assertEqual(geo.seek_zone(1104, 1304, 304), 1)
+
+    def test_info_offset_follows_the_card(self):
+        self.assertEqual(geo.info_offset(0.0, 288, 16), 0)
+        self.assertEqual(geo.info_offset(1.0, 288, 16), 304)
+        self.assertEqual(geo.info_offset(0.5, 288, 16), 152)
+        self.assertEqual(geo.info_offset(9.0, 288, 16), 304)  # clamped
+
+    def test_nav_zone_without_the_card_is_unchanged(self):
+        # 15 % of 2000 = 300, buttons reach 60 / 1940
+        self.assertEqual(geo.nav_zone(0, 2000, 0, 0.15, 60, 1940), -1)
+        self.assertEqual(geo.nav_zone(300, 2000, 0, 0.15, 60, 1940), -1)
+        self.assertEqual(geo.nav_zone(301, 2000, 0, 0.15, 60, 1940), 0)
+        self.assertEqual(geo.nav_zone(1700, 2000, 0, 0.15, 60, 1940), 1)
+        self.assertEqual(geo.nav_zone(1699, 2000, 0, 0.15, 60, 1940), 0)
+
+    def test_nav_zone_with_the_card_counts_from_its_right_edge(self):
+        # card 0..304, photo area 304..2000 (1696 wide, 15 % = 254.4); previous button reaches 364
+        args = (2000, 304, 0.15, 364, 1940)
+        self.assertEqual(geo.nav_zone(100, *args), 0)  # on the card: no previous button
+        self.assertEqual(geo.nav_zone(303, *args), 0)
+        self.assertEqual(geo.nav_zone(304, *args), -1)
+        self.assertEqual(geo.nav_zone(558, *args), -1)
+        self.assertEqual(geo.nav_zone(559, *args), 0)
+        self.assertEqual(geo.nav_zone(1000, *args), 0)
+        self.assertEqual(geo.nav_zone(1746, *args), 1)
+        self.assertEqual(geo.nav_zone(1745, *args), 0)
+
+    def test_nav_zone_keeps_a_shown_button_up_while_hovered(self):
+        # the button sits at 304..400 with room after it; a tiny photo area must not shrink below it
+        self.assertEqual(geo.nav_zone(405, 500, 304, 0.15, 408, 450), -1)
+
     def test_clock_text(self):
         self.assertEqual(geo.clock(0), "0:00")
         self.assertEqual(geo.clock(187_000), "3:07")

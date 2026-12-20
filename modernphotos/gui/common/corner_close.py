@@ -24,7 +24,6 @@ class CornerClose(QAbstractButton):
         self._size, self._glyph = size, glyph
         self._visual = QRectF(0, 0, size, size)
         self.setToolTip("Close")
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 

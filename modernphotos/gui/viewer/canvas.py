@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFrame, QGraphicsScene, QGraphicsView
 from ..common.crisp import CrispPixmapItem
 from ..common.motion import DURATION_NORMAL, WheelInput, decelerate, make_animation
 from ..theme.preferences import prefs
+from .geometry import side_zone
 from .style import CANVAS
 
 ZOOM_FACTOR = 1.15
@@ -39,6 +40,7 @@ class ImageCanvas(QGraphicsView):
         self._insets = (0, 0, 0, 0)
         self._fit_scale = 1.0  # the resting size; zooming out never goes below it
         self._can_step = (False, False)  # is there a previous / next photo
+        self._edge_start = 0  # left px covered by the Info card; the edge zones start after it
         self._press_pos = None
         self._moved = False
         self.caption_hit: Callable[[QPoint], bool] | None = None
@@ -372,14 +374,16 @@ class ImageCanvas(QGraphicsView):
 
     def _edge_step(self, x: float) -> int:
         """-1 / +1 when x is in the left / right edge zone and that photo exists, else 0."""
-        width = self.viewport().width()
-        if width <= 0:
-            return 0
-        if x <= width * EDGE_ZONE and self._can_step[0]:
+        zone = side_zone(x, self.viewport().width(), self._edge_start, EDGE_ZONE)
+        if zone < 0 and self._can_step[0]:
             return -1
-        if x >= width * (1.0 - EDGE_ZONE) and self._can_step[1]:
+        if zone > 0 and self._can_step[1]:
             return 1
         return 0
+
+    def set_edge_start(self, start: int) -> None:
+        """Where the photo area begins (right edge of the Info card when it is open); the edge zones count from there."""
+        self._edge_start = max(0, start)
 
     def mouseMoveEvent(self, event) -> None:
         if self._pan_origin is None:

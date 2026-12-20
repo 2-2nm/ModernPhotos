@@ -196,19 +196,50 @@ def bit_depth(mode: str) -> str:
 
 
 # // video
-SEEK_ZONE = 0.20  # a click in the left / right 20 % of the picture skips back / forward
+SEEK_ZONE = 0.20  # a click in the left / right 20 % of the picture goes to the previous / next item
 SEEK_STEP_MS = 10_000
 
 
-def seek_zone(x: float, width: float) -> int:
-    """-1 / +1 when x is inside the left / right SEEK_ZONE of `width`, 0 in the middle (play / pause)."""
-    if width <= 0:
+def info_offset(progress: float, info_width: int, margin: int) -> int:
+    """Px at the left of the window the Info card covers (0 while it is closed, its right edge once open)."""
+    return round(max(0.0, min(1.0, progress)) * (margin + info_width))
+
+
+def side_zone(x: float, width: float, start: float = 0.0, share: float = SEEK_ZONE) -> int:
+    """-1 / +1 when x is inside the left / right `share` of the picture area, 0 elsewhere.
+
+    The picture area runs from `start` (the right edge of the Info card, when it is open) to `width`, so
+    the zones are measured from where the photo begins, not from the window edge. x left of `start`
+    is over the card and never steps."""
+    span = width - start
+    if span <= 0 or x < start:
         return 0
-    if x <= width * SEEK_ZONE:
+    if x <= start + span * share:
         return -1
-    if x >= width * (1.0 - SEEK_ZONE):
+    if x >= width - span * share:
         return 1
     return 0
+
+
+def nav_zone(x: float, width: float, start: float, share: float, left_min: float, right_max: float) -> int:
+    """-1 / +1 when the pointer should show the previous / next button, else 0.
+
+    The zones are `share` of the picture area (from `start`, the Info card's right edge, to `width`), but
+    never narrower than the buttons themselves: `left_min` / `right_max` are the far edges of the buttons
+    (plus the room that keeps a shown button up while the pointer is on it). Over the card (x < start) neither shows on the left."""
+    if width <= 0 or x < start:
+        return 0
+    span = width - start
+    if x <= max(start + span * share, left_min):
+        return -1
+    if x >= min(width - span * share, right_max):
+        return 1
+    return 0
+
+
+def seek_zone(x: float, width: float, start: float = 0.0) -> int:
+    """-1 / +1 when x is inside the left / right SEEK_ZONE of the area from `start` to `width` (previous / next), 0 in the middle (play / pause)."""
+    return side_zone(x, width, start, SEEK_ZONE)
 
 
 def clamp_position(position_ms: int, duration_ms: int) -> int:

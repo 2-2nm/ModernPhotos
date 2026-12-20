@@ -103,7 +103,7 @@ ABOUT_APP = [
     ),
     (
         "export", "The .npi format",
-        "Dump folder converts the images of a folder to .npi files and Restore folder turns them back into regular "
+        "Pack folder converts the images of a folder to .npi files and Restore folder turns them back into regular "
         "images. The same two actions are available on the command line (python -m modernphotos dump / restore / verify / info).",
     ),
     (
@@ -1221,7 +1221,7 @@ class SettingsPage(QWidget):
         self.seek_dropdown.value_changed.connect(lambda value: p.set("video_seek_seconds", value))
         self._card(
             "video", "Skip forward / back",
-            "How far a double-click on the left or right edge of a video skips. A single click there goes to "
+            "How far the Left / Right arrow keys skip. A click on the left or right edge of a video goes to "
             "the previous or next item",
             self.seek_dropdown,
         )

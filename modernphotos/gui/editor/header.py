@@ -24,6 +24,8 @@ class HeaderBar(QWidget):
         self.setFixedHeight(HEIGHT)
         self._min = IconButton("min", BUTTON, 16, self)
         self._max = IconButton("max", BUTTON, 16, self)
+        for button in (self._min, self._max):
+            button.unsetCursor()  # window buttons keep the plain arrow
         # The close button is the editor's `CornerClose`, which floats over this slot and reaches the corner.
         self._close_slot = QWidget(self)
         self._close_slot.setFixedSize(BUTTON, BUTTON)

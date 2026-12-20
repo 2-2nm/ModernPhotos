@@ -52,6 +52,17 @@ def rename_original(path: Path, name: str) -> NpiMeta:
     return meta
 
 
+def upgrade_npi(path: Path) -> bool:
+    """Rewrite a legacy NPI1 file as NPI2 (scrambled). Returns False when it already was NPI2."""
+    record = read_record(path)
+    if record.version >= 2:
+        return False
+    payload = read_payload(path, record)
+    _check_payload(payload, record.meta)
+    write_npi(path, record.meta, record.exif, record.icc, record.thumbnail, payload)
+    return True
+
+
 def read_image_bytes(path: Path) -> bytes:
     if is_npi_path(path):
         return read_payload(path, read_record(path))

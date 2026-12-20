@@ -495,7 +495,7 @@ class MainWindow(
         if self._scanning:
             return ""
         if not self._library:
-            return "Your gallery is empty.\nUse Import to add a folder with photos."
+            return "Your gallery is empty.\nUse `Add a folder` to add a folder with photos."
         if self._model.scope().kind == "favorites" and not self._model.favorites():
             return "No favourites yet.\nHover over a photo and click the heart."
         if self._model.rowCount():

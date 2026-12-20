@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPalette, QPen
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QWidget
 
 from ..common.icons import draw_icon
 from ..theme.preferences import prefs
@@ -102,6 +102,7 @@ class VideoSurface(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.caption_hit: Callable[[QPoint], bool] | None = None
         self._insets = (0, 0, 0, 0)
+        self._zone_start = 0
         self._frame = None
         self._soft = None  # SoftwarePlayer (PyAV, CPU) while QtMultimedia cannot play the clip, else None
         self._tried_soft = False  # the software player is tried once per clip
@@ -111,10 +112,6 @@ class VideoSurface(QWidget):
         self._fitted: QImage | None = None  # the current frame scaled to its on-screen size
         self._fitted_key: tuple | None = None
         self._press_pos: QPoint | None = None
-        self._side_zone = 0  # edge of a click that is waiting to see whether it becomes a double-click
-        self._side_timer = QTimer(self)
-        self._side_timer.setSingleShot(True)
-        self._side_timer.timeout.connect(self._emit_side_click)
         self._playing = False
         self._path: Path | None = None
 
@@ -163,7 +160,6 @@ class VideoSurface(QWidget):
     # // control
 
     def load(self, path: Path, autoplay: bool = True) -> None:
-        self._cancel_side_click()
         self._leave_software()
         self._path = path
         self._frame = None
@@ -181,7 +177,6 @@ class VideoSurface(QWidget):
             self._watch.start(SOFTWARE_AFTER_MS)
 
     def release(self) -> None:
-        self._cancel_side_click()
         """Let go of the file (Windows will not delete or rename a clip that is still open)."""
         self._watch.stop()
         self._leave_software()
@@ -234,15 +229,6 @@ class VideoSurface(QWidget):
             seconds = geo.SEEK_STEP_MS // 1000
         return (seconds if seconds in (5, 10) else geo.SEEK_STEP_MS // 1000) * 1000
 
-    def _cancel_side_click(self) -> None:
-        self._side_timer.stop()
-        self._side_zone = 0
-
-    def _emit_side_click(self) -> None:
-        zone, self._side_zone = self._side_zone, 0
-        if zone:
-            self.side_clicked.emit(zone)
-
     def duration(self) -> int:
         return self._soft.duration() if self._soft is not None else self._player.duration()
 
@@ -263,6 +249,10 @@ class VideoSurface(QWidget):
         self._audio.setVolume(level * level)
         if self._soft is not None:
             self._soft.set_volume(level * level)
+
+    def set_zone_start(self, start: int) -> None:
+        """Left px covered by the Info card; the previous / next click zones count from there."""
+        self._zone_start = max(0, start)
 
     def set_insets(self, left: int, top: int, right: int, bottom: int) -> None:
         self._insets = (left, top, right, bottom)
@@ -518,14 +508,10 @@ class VideoSurface(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and self._press_pos is not None:
             press, self._press_pos = self._press_pos, None
             if (event.position().toPoint() - press).manhattanLength() <= 6:
-                zone = geo.seek_zone(press.x(), self.width())
+                zone = geo.seek_zone(press.x(), self.width(), self._zone_start)
                 if zone:
-                    # One click goes to the neighbouring item, but only once it is clear that no second
-                    # click follows: a double-click skips inside the clip instead.
-                    self._side_zone = zone
-                    self._side_timer.start(QApplication.doubleClickInterval())
+                    self.side_clicked.emit(zone)  # at once: previous / next item
                 else:
-                    self._cancel_side_click()
                     self.toggle_play()
             event.accept()
             return
@@ -536,14 +522,8 @@ class VideoSurface(QWidget):
             self.caption_double_clicked.emit()
             event.accept()
             return
-        point = event.position().toPoint()
-        self._cancel_side_click()
-        zone = geo.seek_zone(point.x(), self.width()) if event.button() == Qt.MouseButton.LeftButton else 0
-        if zone:
-            self.seek_by(zone * self.seek_step_ms())  # double-click on an edge: skip 5 / 10 s
-            self._press_pos = None  # its release must not count as a new single click
-        else:
-            self._press_pos = point  # a fast second click in the middle toggles again
+        # A fast second click is just another click: its release steps (edges) or toggles (middle) again.
+        self._press_pos = event.position().toPoint()
         event.accept()
 
 

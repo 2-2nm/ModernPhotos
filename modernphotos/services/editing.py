@@ -20,6 +20,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, JpegImagePlugin
 
+from .markup import draw
 from ..filesystem import unique_path, write_atomic
 from ..npi import build_thumbnail, detect_format, inspect_image, is_npi_path, read_record
 from ..npi.container import read_payload, write_npi
@@ -50,10 +51,11 @@ class EditState:
     crop: Rect | None = None  # in working-picture pixels; None = everything
     adjust: Adjustments = Adjustments()  # the Adjustment tool's sliders
     filter: FilterChoice = FilterChoice()  # the Filter tool's look and its intensity
+    marks: tuple = ()  # the Markup tool's strokes (services/markup.Stroke)
 
     def is_identity(self, size: Size) -> bool:
         """True when applying this state would give the photo back unchanged."""
-        if abs(self.angle) > 1e-6 or not self.adjust.is_identity() or not self.filter.is_identity():
+        if abs(self.angle) > 1e-6 or not self.adjust.is_identity() or not self.filter.is_identity() or self.marks:
             return False
         if self.ops and not _ops_cancel(self.ops):
             return False
@@ -121,7 +123,7 @@ def _to_source(angle: float, size: Size):
     return convert, c, s
 
 
-def rect_valid(rect: Rect, size: Size, angle: float, eps: float = 0.5) -> bool:
+def rect_valid(rect: Rect, size: Size, angle: float, eps: float = 1e-6) -> bool:
     """Does `rect` lie completely inside the picture `size` after it was turned clockwise by `angle`?"""
     convert, _c, _s = _to_source(angle, size)
     x, y, w, h = rect
@@ -192,7 +194,8 @@ def approach(old: Rect, new: Rect, size: Size, angle: float) -> Rect:
 
 def render(image: Image.Image, state: EditState) -> Image.Image:
     """`image` (already upright) with the edit applied."""
-    return apply_adjustments(apply_filter(_geometry(image, state), state.filter), state.adjust)
+    result = apply_adjustments(apply_filter(_geometry(image, state), state.filter), state.adjust)
+    return draw(result, state.marks, state, image.size)
 
 
 def render_preview(base: Image.Image, state: EditState, full: Size, max_side: int) -> Image.Image:

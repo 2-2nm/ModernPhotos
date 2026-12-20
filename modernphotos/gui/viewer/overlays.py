@@ -440,6 +440,8 @@ class WindowControls(GlassPanel):
         for button in (self._min, self._max, self._close):
             button.move(x, y)
             x += 36 + geo.TOOLBAR_SPACING
+        for button in (self._min, self._max, self._close):
+            button.unsetCursor()  # window buttons keep the plain arrow
         self._min.setToolTip("Minimize")
         self._close.setToolTip("Close")
         self._min.clicked.connect(self.minimize_clicked)

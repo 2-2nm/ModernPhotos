@@ -1,7 +1,81 @@
-Modern Photos - Updates
-Date: 2026-11-25
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+#                     | Modern Photos - Updates |                           #
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
-Video viewer
+--------------------
+Date   : 2026-12-18
+Version:
+--------------------
+
+## Notes
+
+## New feature
+- Markup in the editor: 2 pens, highlighter, eraser, clear all. Pick size,
+  color and shape (freehand, line, arrows). Each pen remembers its color
+- Resize image in the viewer's "..." menu: by pixels or percentage, quality,
+  file type (JPG, PNG, TIF, BMP) and the size of the new file. Saved as a
+  copy, the original stays as it is
+- Zoom in the editor: zoom in, zoom out, actual size and the percentage
+  (mouse wheel, Ctrl + wheel in Crop, middle mouse to move the photo)
+- Crop now shows the ratio (4:5, 16:9, ...) and the size in pixels, they
+  fade after 5 seconds
+- Edit button now also available when you open a photo through the file
+  manager (quick open)
+
+## Bug Fix/Improvement
+
+# Video viewer
+- you CAN'T double click on the left or right of a video to seek anymore
+  (use Left / Right arrow keys)
+- one click on the left or right of a video now moves to the previous / next
+  item right away
+
+# Editor
+- tab names are shown when the viewer is maximized or fullscreen
+- tab icons, undo and redo now look like Windows Photos
+- double click on the photo or click 'actual size' again to go back to fit
+- fixed Crop adding 1 pixel when zooming out (1920x1200 became 1921x1201)
+- fixed the flicker after you release a markup stroke
+
+# Icons / Cursor
+- the "..." menu in the viewer now has icons
+
+# Other
+- fixed text turning dark when a dropdown is opened (also in Settings)
+- viewer is dimmed while the Resize window is open
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+--------------------
+Date   : 2026-12-14
+Version: 0.1.286
+--------------------
+
+## Notes
+- I'm busy playing GTA VI, that's why I just make a small changes
+
+## New feature
+- similar photo finder
+- 8 digit random numbers in .npi 
+
+## Bug Fix/Improvement
+
+# Photo viewer
+- improving the performance in the viewer, it'll run faster when you open
+  photo/video through the file manager
+- fixing how sort in the viewer can be matched with the file manager
+  (only if you open photo/video through file manager)
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+--------------------
+Date   : 2026-11-25
+Version: 0.1.276   
+--------------------
+
+## Bug Fix/Improvement
+
+# Video viewer
 - Fixed jagged edges when watching video in fullscreen. Frames are now scaled
   to the exact on-screen size with smooth (area-weighted) scaling and drawn
   1:1, instead of being stretched with nearest-neighbour sampling.
@@ -22,3 +96,5 @@ Video viewer
 - New environment variables for troubleshooting:
     NPI_AV1_SOFTWARE=1   always decode AV1 on the CPU
     NPI_VIDEO_DEBUG=1    print what the video player is doing to the console
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx

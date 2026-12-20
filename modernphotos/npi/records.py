@@ -38,3 +38,5 @@ class NpiRecord:
     thumbnail: bytes
     payload_offset: int
     payload_length: int
+    version: int = 1
+    nonce: bytes = b""  # empty for legacy NPI1 files, whose sections are stored as they are

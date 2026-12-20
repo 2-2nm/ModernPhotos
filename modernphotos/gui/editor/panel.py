@@ -8,6 +8,8 @@ from PySide6.QtWidgets import QHBoxLayout, QStackedLayout, QToolButton, QVBoxLay
 
 from ...services.editing import MAX_ANGLE
 from ..viewer import style as vs
+from .glyphs import GLYPHS
+from .glyphs import draw as draw_glyph
 
 # // (label, aspect w / h) - None = free, "original" = the picture's own shape
 PRESETS: list[tuple[str, object]] = [
@@ -64,6 +66,9 @@ class GlyphButton(QToolButton):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.translate(self.width() / 2, self.height() / 2)
         kind = self._kind
+        if kind in GLYPHS:
+            draw_glyph(painter, kind, QPointF(), color)
+            return
         if kind in ("turn-left", "turn-right"):
             if kind == "turn-left":
                 painter.scale(-1, 1)

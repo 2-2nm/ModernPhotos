@@ -16,6 +16,7 @@ from ..handover import server_name
 from ..npi import NpiError, is_video_path, rename_original
 from ..services import explorer_order
 from ..services.index import MediaIndex
+from ..services.editing import save_edit
 from ..services.rotate import RotateError, rotate_file
 from ..services.scanner import MediaItem, describe_media, is_media_path, scan_folder
 from ..services.thumbcache import ThumbnailCache
@@ -181,6 +182,7 @@ class QuickOpen(QObject):
             delete=self._delete,
             rename=self._rename,
             rotate=self._rotate,
+            save_edit=self._save_edit,
             set_wallpaper=self._set_wallpaper if wallpaper_supported() else None,
             thumbnail_for=self._thumbnail,
             thumbnails_changed=self.thumbnails_changed,
@@ -274,6 +276,21 @@ class QuickOpen(QObject):
         self._pixmaps.pop(str(item.path), None)
         self._failed.discard(str(item.path))
         return describe_media(item.path) or replace(item, width=item.height, height=item.width)
+
+    def _save_edit(self, item: MediaItem, state, copy: bool, parent) -> MediaItem | None:
+        """Write an edit made in the viewer's editor: next to the photo as a copy, or over it."""
+        try:
+            target = save_edit(item.path, state, copy)
+        except RotateError as error:
+            warn(parent, "Edit", str(error))
+            return None
+        fresh = describe_media(target)
+        if fresh is None:
+            warn(parent, "Edit", "The edited photo was saved but could not be read back.")
+            return None
+        self._pixmaps.pop(str(item.path), None)  # the filmstrip builds the thumbnail again
+        self._failed.discard(str(item.path))
+        return fresh
 
     def _set_wallpaper(self, item: MediaItem, parent) -> None:
         try:

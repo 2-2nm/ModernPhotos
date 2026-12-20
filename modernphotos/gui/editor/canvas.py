@@ -18,6 +18,9 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QTransf
 from PySide6.QtWidgets import QWidget
 
 from ...services import editing as ed
+from ...services.markup import draw
+from .badges import CropBadges, GridFade
+from .zoom import STEP, Zoomable
 from ...services.adjust import Adjustments, apply_adjustments
 from ...services.filters import FilterChoice, apply_filter
 from ..common.crisp import MIN_SHRINK, ShrinkCache, snapped
@@ -49,7 +52,7 @@ Snapshot = tuple[ed.EditState, "float | None"]  # the state and the locked shape
 View = tuple[float, float, float]  # scale (screen px per photo px) and the centre (x, y) in frame coordinates
 
 
-class EditCanvas(QWidget):
+class EditCanvas(Zoomable, QWidget):
     changed = Signal()  # the state changed (also while dragging)
     committed = Signal()  # a gesture is finished: one undo step
 
@@ -74,6 +77,9 @@ class EditCanvas(QWidget):
         self._zoom.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._zoom.valueChanged.connect(self._on_zoom)
         self._zoom.finished.connect(self.update)  # the last frame of the zoom is drawn sharp
+        self._badges = CropBadges(self)
+        self._grid = GridFade(self)
+        self.changed.connect(self._grid.poke)  # the frame, the angle, a turn or a flip
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(COMMIT_MS)
@@ -91,6 +97,8 @@ class EditCanvas(QWidget):
         self._refit(animate=False)
         self.update()
         self.changed.emit()
+        self._badges.poke()
+        self._grid.poke()
 
     def has_source(self) -> bool:
         return self._base is not None
@@ -107,7 +115,7 @@ class EditCanvas(QWidget):
     def restore(self, snapshot: Snapshot) -> None:
         state, aspect = snapshot
         turned = state.ops != self._state.ops
-        redraw = turned or state.adjust != self._state.adjust or state.filter != self._state.filter
+        redraw = turned or state.adjust != self._state.adjust or state.filter != self._state.filter or state.marks != self._state.marks
         self._state, self._aspect = state, aspect
         if redraw:
             self._rebuild()
@@ -133,6 +141,7 @@ class EditCanvas(QWidget):
             return
         # the vignette is left out: it belongs to the cropped result, not to the whole picture shown here
         image = apply_filter(ed.apply_ops(self._base, self._state.ops), self._state.filter)
+        image = draw(image, self._state.marks, replace(self._state, angle=0.0, crop=None), self._full)
         image = apply_adjustments(image, self._state.adjust, vignette=False)
         self._pixmap = QPixmap.fromImage(pil_to_qimage(image))
         self.update()
@@ -210,6 +219,12 @@ class EditCanvas(QWidget):
         self._rebuild()
         self.changed.emit()
 
+    def set_marks(self, marks: tuple) -> None:
+        self._state = replace(self._state, marks=marks)
+        self._rebuild()
+        self.update()
+        self.changed.emit()
+
     def set_aspect(self, aspect: float | None) -> None:
         """Lock the frame to a shape (w / h), or None to free it; a locked frame becomes the biggest of that shape."""
         self._aspect = aspect
@@ -248,8 +263,30 @@ class EditCanvas(QWidget):
 
     # // geometry
 
+    def _shown(self):
+        """The fitted view with the person's zoom and pan on top."""
+        s, vx, vy = self._view
+        s *= self.zoom
+        return s, vx - self.pan.x() / s, vy - self.pan.y() / s
+
+    def base_scale(self) -> float:
+        return self._view[0] if self._pixmap is not None else 0.0
+
+    def content_size(self) -> tuple[float, float]:
+        _x, _y, w, h = self._rect()
+        return w * self._view[0], h * self._view[0]
+
+    def set_zoom(self, value: float, anchor: QPointF | None = None) -> None:
+        super().set_zoom(value, anchor)
+        self._grid.poke()
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._pixmap is not None:
+            if self._handle_at(event.position()) is None:
+                self.double_tap(event.position())
+
     def _scale(self) -> float:
-        return self._view[0]
+        return self._shown()[0]
 
     def _centre(self) -> QPointF:
         return QPointF(self.width() / 2, self.height() / 2)
@@ -257,18 +294,18 @@ class EditCanvas(QWidget):
     def _pivot(self) -> QPointF:
         """Where the middle of the picture (the point it is turned about) is on screen."""
         W, H = self._work()
-        s, vx, vy = self._view
+        s, vx, vy = self._shown()
         c = self._centre()
         return QPointF(c.x() + (W / 2 - vx) * s, c.y() + (H / 2 - vy) * s)
 
     def _frame(self) -> QRectF:
         x, y, w, h = self._rect()
-        s, vx, vy = self._view
+        s, vx, vy = self._shown()
         c = self._centre()
         return QRectF(c.x() + (x - vx) * s, c.y() + (y - vy) * s, w * s, h * s)
 
     def _to_work(self, point: QPointF) -> QPointF:
-        s, vx, vy = self._view
+        s, vx, vy = self._shown()
         c = self._centre()
         return QPointF((point.x() - c.x()) / s + vx, (point.y() - c.y()) / s + vy)
 
@@ -292,6 +329,7 @@ class EditCanvas(QWidget):
     # // painting
 
     def paintEvent(self, event) -> None:
+        self.notify_view()
         painter = QPainter(self)
         painter.fillRect(self.rect(), BACKGROUND)
         if self._pixmap is None:
@@ -329,7 +367,7 @@ class EditCanvas(QWidget):
 
         # 8:52 PM, June 15 2000
 
-        painter.setPen(QPen(QColor(255, 255, 255, 70), 1))  # rule-of-thirds guides
+        painter.setPen(QPen(QColor(255, 255, 255, round(70 * self._grid.opacity)), 1))  # rule-of-thirds guides
         for i in (1, 2):
             x = frame.left() + frame.width() * i / 3
             y = frame.top() + frame.height() * i / 3
@@ -339,6 +377,8 @@ class EditCanvas(QWidget):
         painter.setPen(QPen(FRAME_COLOR, 1.5))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(frame)
+        _x, _y, crop_w, crop_h = self._rect()
+        self._badges.paint(painter, frame, round(crop_w), round(crop_h))
 
         painter.setPen(QPen(FRAME_COLOR, 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
         corner, bar = 16, 20
@@ -356,6 +396,8 @@ class EditCanvas(QWidget):
     # // mouse / keyboard
 
     def mousePressEvent(self, event) -> None:
+        if self.pan_press(event):
+            return
         if event.button() != Qt.MouseButton.LeftButton or self._pixmap is None:
             return
         point = event.position()
@@ -368,20 +410,20 @@ class EditCanvas(QWidget):
             self._drag = ("size", handle, QPointF(ax, ay), (x, y, w, h))
         elif self._frame().contains(point):
             self._drag = ("pan", point, (x, y, w, h))  # the pointer's place on screen: the frame stays still
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
         if self._drag is not None:
             self._zoom.stop()  # a zoom in progress stops where it is; the view stands still while dragging
         self._moved = False
         self.setFocus()
 
     def mouseMoveEvent(self, event) -> None:
+        if self.pan_move(event):
+            self._grid.poke()
+            return
         point = event.position()
         if self._drag is None:
             handle = self._handle_at(point) if self._pixmap is not None else None
             if handle is not None:
                 self.setCursor(_CURSORS[handle])
-            elif self._pixmap is not None and self._frame().contains(point):
-                self.setCursor(Qt.CursorShape.OpenHandCursor)
             else:
                 self.unsetCursor()
             return
@@ -404,6 +446,8 @@ class EditCanvas(QWidget):
         self._set_rect(rect)
 
     def mouseReleaseEvent(self, event) -> None:
+        if self.pan_release():
+            return
         if self._drag is not None:
             self._drag = None
             self.mouseMoveEvent(event)
@@ -438,7 +482,13 @@ class EditCanvas(QWidget):
         return left, top, width, height
 
     def wheelEvent(self, event) -> None:
+        self._badges.poke()
+        self._grid.poke()
         steps = event.angleDelta().y() / 120
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:  # Ctrl + wheel looks closer
+            self.zoom_by(STEP ** steps, event.position())
+            event.accept()
+            return
         if steps and self._pixmap is not None:
             factor = 1.1 ** (-steps)  # wheel up = zoom in = a smaller frame
             x, y, w, h = self._rect()
@@ -473,10 +523,13 @@ class EditCanvas(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self.reset_zoom()
         if self._drag is None:
             self._refit(animate=False)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._badges.poke()
+        self._grid.poke()
         self.refresh()
         self._refit(animate=False)

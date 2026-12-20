@@ -17,6 +17,7 @@ from ...services.scanner import MediaItem
 from ..common.branding import style_title_bar
 from ..common.corner_close import CornerClose
 from ..common.dialogs import warn
+from ..common.icons import icon
 from ..common.motion import DURATION_NORMAL, AnimatedMenu, decelerate, make_animation
 from ..theme.preferences import prefs
 from . import frame
@@ -25,6 +26,7 @@ from .canvas import EDGE_ZONE, ZOOM_FACTOR, ImageCanvas
 from .filmstrip import Filmstrip
 from .info_card import InfoCard
 from .loader import ViewData, ViewerLoader
+from .resize_dialog import resize_image
 from .overlays import ActionsPill, ChromeFader, CounterPill, NavButton, TitlePill, ToolsPill, WindowControls, ZoomPill
 from .video import BAR_HEIGHT as VIDEO_BAR_HEIGHT
 from .video import BAR_MAX_WIDTH as VIDEO_BAR_MAX_WIDTH
@@ -49,6 +51,11 @@ SLIDESHOW_INTERVAL_MS = 4000
 ROTATE_SETTLE_MS = 600  # clicks on Rotate are gathered into one rewrite of the file
 STRIP_MAX_WIDTH = 780
 STRIP_MIN_WIDTH = 220
+
+
+# the "..." menu shows these in front of the tools the toolbar has no room for
+MENU_ICONS = {"rotate": "refresh", "favorite": "heart", "copy": "copy", "print": "print", "wallpaper": "set-as",
+              "slideshow": "slideshow"}
 
 
 @dataclass
@@ -157,7 +164,7 @@ class ViewerWindow(QWidget):
         self._tools.triggered.connect(self._on_toolbar)
         self._actions = ActionsPill(self, TOP_HEIGHT)
         self._actions.set_available("favorite", self._hooks.toggle_favorite is not None)
-        self._actions.set_available("edit", self._hooks.edit is not None)
+        self._actions.set_available("edit", self._hooks.edit is not None or self._hooks.save_edit is not None)
         self._actions.triggered.connect(self._on_toolbar)
         self._controls = WindowControls(self, TOP_HEIGHT)
         self._controls.minimize_clicked.connect(self.showMinimized)
@@ -393,6 +400,16 @@ class ViewerWindow(QWidget):
         if not self.isMinimized() and self.frameGeometry().contains(position):
             self._poke()
 
+    def _info_start(self) -> int:
+        """Where the photo area begins: 0, or the Info card's right edge while it is (sliding) open."""
+        return geo.info_offset(self._info_progress, InfoCard.WIDTH, MARGIN)
+
+    def _sync_step_zones(self) -> None:
+        start = self._info_start()
+        self._canvas.set_edge_start(start)
+        if self._video is not None:
+            self._video.set_zone_start(start)
+
     def _nav_zone(self) -> int:
         position = QCursor.pos()
         widget = QApplication.widgetAt(position)
@@ -400,17 +417,15 @@ class ViewerWindow(QWidget):
         if widget is None or widget.window() is not self or width <= 0:
             return 0
         x = self.mapFromGlobal(position).x()
-        left_limit = max(width * EDGE_ZONE, MARGIN + self._prev.width())
-        right_limit = min(width * (1.0 - EDGE_ZONE), width - MARGIN - self._next.width())
+        # The zones belong to the photo area: with the Info card open it starts at the card's right
+        # edge, and the previous button rides along with it (see _place_info).
+        left_min = MARGIN + round(self._info_progress * (InfoCard.WIDTH + GAP)) + self._prev.width()
+        right_max = width - MARGIN - self._next.width()
         if self._prev_fader.is_shown():
-            left_limit = max(left_limit, self._prev.x() + self._prev.width() + GAP)
+            left_min = max(left_min, self._prev.x() + self._prev.width() + GAP)
         if self._next_fader.is_shown():
-            right_limit = min(right_limit, self._next.x() - GAP)
-        if x <= left_limit:
-            return -1
-        if x >= right_limit:
-            return 1
-        return 0
+            right_max = min(right_max, self._next.x() - GAP)
+        return geo.nav_zone(x, width, self._info_start(), EDGE_ZONE, left_min, right_max)
 
     def _update_nav_zone(self) -> None:
         zone = 0 if self._zoom_hidden else self._nav_zone()
@@ -528,6 +543,7 @@ class ViewerWindow(QWidget):
             MARGIN, GAP, TOP_HEIGHT, bottom_height, progress, InfoCard.WIDTH
         )
         self._canvas.set_insets(left, top, right, bottom)
+        self._sync_step_zones()
         if self._video is not None:
             if self._immersive():
                 self._video.set_insets(0, 0, 0, 0)
@@ -1309,6 +1325,11 @@ class ViewerWindow(QWidget):
         if item is not None and not item.is_video and hook is not None:
             QTimer.singleShot(0, lambda: hook(item, self))  # let a menu finish closing before any dialog opens
 
+    def _resize(self) -> None:
+        item = self._current_item()
+        if item is not None and not item.is_video:
+            QTimer.singleShot(0, lambda: resize_image(item.path, self))  # let this menu finish closing first
+
     def _show_more_menu(self) -> None:
         try:
             menu = AnimatedMenu(self)
@@ -1331,14 +1352,15 @@ class ViewerWindow(QWidget):
         for key in ("rotate", "favorite", "copy", "print", "wallpaper", "slideshow"):
             if key in hidden:
                 label, handler = collapsed[key]
-                action = menu.addAction(label, handler)
+                action = menu.addAction(icon(MENU_ICONS[key]), label, handler)
                 action.setEnabled(not (video and key in photo_only))
         if hidden:
             menu.addSeparator()
-        menu.addAction("Copy file path", self._copy_path)
-        menu.addAction("Show in folder", self._reveal)
+        menu.addAction(icon("resize"), "Resize image...", self._resize).setEnabled(not video)
+        menu.addAction(icon("copy-path"), "Copy file path", self._copy_path)
+        menu.addAction(icon("folder-search"), "Show in folder", self._reveal)
         if self._hooks.set_sidebar_background is not None:
-            menu.addAction("Set as sidebar background", self._set_sidebar_background).setEnabled(not video)
+            menu.addAction(icon("set-as"), "Set as sidebar background", self._set_sidebar_background).setEnabled(not video)
         anchor = self._tools.button("more")
         origin = anchor.mapToGlobal(QPoint(anchor.width() - menu.sizeHint().width(), anchor.height() + 10))
         self._menu_open = True

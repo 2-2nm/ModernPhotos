@@ -353,9 +353,10 @@ QLabel#CardDesc {{ color: {p.text_dim}; font-size: 8.5pt; background: transparen
 QLabel#CardValue {{ color: {p.text}; font-size: 9.5pt; background: transparent; border: none; }}
 QLabel#CardState {{ color: {p.text}; font-size: 9.5pt; background: transparent; border: none; }}
 QPushButton#Dropdown {{
-    background: {p.control}; border: 1px solid {p.stroke}; border-radius: 4px;
+    background: {p.control}; border: 1px solid {p.stroke}; border-radius: 4px; color: {p.text};
     padding: 4px 30px 4px 12px; text-align: left; min-height: 20px;
 }}
+QPushButton#Dropdown:disabled {{ color: {p.disabled_text}; }}
 QPushButton#Dropdown:hover {{ background: {p.control_hover}; border-color: {p.stroke_hover}; }}
 QPushButton#Dropdown:pressed {{ background: {p.control_pressed}; }}
 QPushButton#Dropdown[open="true"] {{ background: {p.control_pressed}; }}

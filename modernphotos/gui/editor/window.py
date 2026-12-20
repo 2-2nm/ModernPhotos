@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QRectF, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QObject, QPointF, QRectF, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QApplication,
@@ -39,12 +39,16 @@ from .adjust_panel import AdjustPanel
 from .adjust_view import AdjustView
 from .canvas import EditCanvas
 from .filter_panel import FilterPanel
+from .glyphs import draw as draw_glyph
 from .header import BUTTON, HeaderBar
+from .markup import MarkupBar, MarkupView
 from .panel import BottomBar, GlyphButton, ratio_name
+from .zoom import STEP, ZoomBar
 
 HISTORY_LIMIT = 100
+LABEL_WIDTH = 1280  # a maximized editor at least this wide names its tabs
 LOOK_SIDE = 320  # the photo the Filter tool's thumbnails are made from is at most this many pixels on its long side
-MODES = ("Crop", "Adjustment", "Filter")  # the tools that work; each has its own picture and controls (see `_set_mode`)
+MODES = ("Crop", "Adjustment", "Filter", "Markup")  # the tools that work; each has its own picture and controls (see `_set_mode`)
 # (name, icon): the tools are shown as icons, the name is the tooltip
 TABS = (
     ("Crop", "crop"),
@@ -86,11 +90,21 @@ class TabButton(QToolButton):
     def __init__(self, icon_name: str, tip: str, active: bool, available: bool, parent=None):
         super().__init__(parent)
         self._icon, self._active = icon_name, active
+        self._name, self._labelled = tip, False
         self.setToolTip(tip if available else f"{tip} (coming soon)")
         self.setEnabled(available)
         self.setCursor(Qt.CursorShape.PointingHandCursor if available else Qt.CursorShape.ArrowCursor)
         self.setFixedSize(44, 36)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def set_labelled(self, on: bool) -> None:
+        if on != self._labelled:
+            self._labelled = on
+            font = self.font()
+            font.setPixelSize(14)
+            self.setFont(font)
+            self.setFixedSize(self.fontMetrics().horizontalAdvance(self._name) + 58 if on else 44, 36)
+            self.update()
 
     def set_active(self, active: bool) -> None:
         self._active = active
@@ -104,8 +118,11 @@ class TabButton(QToolButton):
             painter.setBrush(vs.PRESSED if self.isDown() else vs.HOVER)
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(0, 0, 0, -3), 7, 7)
         color = QColor(vs.ICON) if self.isEnabled() else QColor(255, 255, 255, 92)
-        side = 20.0
-        draw_icon(painter, self._icon, QRectF((self.width() - side) / 2, 6, side, side), color, stroke=1.8)
+        center = QPointF(21 if self._labelled else self.width() / 2, 16)
+        draw_glyph(painter, self._icon, center, color)
+        if self._labelled:
+            painter.setPen(color)
+            painter.drawText(QRectF(38, 0, self.width() - 38, 32), Qt.AlignmentFlag.AlignVCenter, self._name)
         if self._active:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor("#ffffff"))
@@ -174,6 +191,13 @@ class EditorView(QWidget):
         self._filter_panel.hide()
         self._filter_panel.changed.connect(self._canvas.set_filter)
         self._filter_panel.released.connect(self._commit)
+        self._markup_view = MarkupView()
+        self._markup_bar = MarkupBar()
+        self._markup_bar.hide()
+        self._markup_bar.tool_changed.connect(self._markup_view.set_tool)
+        self._markup_bar.clear_requested.connect(lambda: (self._canvas.set_marks(()), self._commit()))
+        self._markup_view.marks_changed.connect(self._canvas.set_marks)
+        self._markup_view.committed.connect(self._commit)
         self._bottom = BottomBar()
         self._bottom.setMaximumWidth(940)
         self._bottom.turn.connect(self._canvas.turn)
@@ -210,9 +234,15 @@ class EditorView(QWidget):
 
         top = QHBoxLayout()
         top.setSpacing(2)
+        self._zoom_bar = ZoomBar()
+        self._zoom_bar.zoom_in.connect(lambda: self._picture().zoom_by(STEP))
+        self._zoom_bar.zoom_out.connect(lambda: self._picture().zoom_by(1 / STEP))
+        self._zoom_bar.actual.connect(lambda: self._picture().actual_size())
+        top.addWidget(self._zoom_bar)
+        top.addSpacing(8)
+        top.addWidget(self._reset)
         top.addWidget(self._undo)
         top.addWidget(self._redo)
-        top.addWidget(self._reset)
         top.addStretch(1)
         top.addLayout(tabs)
         top.addStretch(1)
@@ -232,6 +262,9 @@ class EditorView(QWidget):
         self._views = QStackedLayout()
         self._views.addWidget(self._canvas)
         self._views.addWidget(self._adjust_view)
+        self._views.addWidget(self._markup_view)
+        for view in (self._canvas, self._adjust_view, self._markup_view):
+            view.on_view_changed = self._show_zoom
         stage = QHBoxLayout()
         stage.setSpacing(12)
         stage.addLayout(self._views, 1)
@@ -245,6 +278,7 @@ class EditorView(QWidget):
         root.addLayout(top)
         root.addLayout(stage, 1)
         root.addWidget(self._bottom_row)
+        root.addWidget(self._markup_bar)
 
         self._message = QLabel("Loading…", self)
         self._message.setObjectName("EdMessage")
@@ -277,6 +311,7 @@ class EditorView(QWidget):
         self._preview, self._full = preview, full
         self._canvas.set_source(preview, full)
         self._adjust_view.set_source(preview, full)
+        self._markup_view.set_source(preview, full)
         self._ready = True
         self._history = [self._canvas.snapshot()]
         self._index = 0
@@ -295,24 +330,37 @@ class EditorView(QWidget):
         self._mode = name
         for tool, button in self._tabs.items():
             button.set_active(tool == name)
-        showing = name in ("Adjustment", "Filter")
-        self._views.setCurrentWidget(self._adjust_view if showing else self._canvas)
+        showing = name != "Crop"
+        picture = {"Crop": self._canvas, "Markup": self._markup_view}.get(name, self._adjust_view)
+        picture.reset_zoom()
+        self._views.setCurrentWidget(picture)
+        self._markup_bar.setVisible(name == "Markup")
+        if name == "Markup":
+            self._markup_bar.start()
         self._adjust_panel.setVisible(name == "Adjustment")
         self._filter_panel.setVisible(name == "Filter")
         self._bottom_row.setVisible(not showing)
         if name == "Filter":
             self._filter_panel.set_source(ed.render_preview(self._preview, self._canvas.state(), self._full, LOOK_SIDE))
         if showing:
-            self._adjust_view.show_state(self._canvas.state())
+            picture.show_state(self._canvas.state())
             self.setFocus()
         else:
             self._canvas.setFocus()
+
+    def _picture(self):
+        return self._views.currentWidget()
+
+    def _show_zoom(self) -> None:
+        self._zoom_bar.show_view(self._picture())
 
     def _set_enabled(self, enabled: bool) -> None:
         self._bottom.setEnabled(enabled)
         self._canvas.setEnabled(enabled)
         self._adjust_panel.setEnabled(enabled)
         self._filter_panel.setEnabled(enabled)
+        self._markup_view.setEnabled(enabled)
+        self._markup_bar.setEnabled(enabled)
         if not enabled:
             for widget in (self._undo, self._redo, self._reset, self._save_btn):
                 widget.setEnabled(False)
@@ -358,6 +406,9 @@ class EditorView(QWidget):
         self._filter_panel.set_choice(state.filter)
         if self._mode in ("Adjustment", "Filter"):
             self._adjust_view.show_state(state)
+        if self._mode == "Markup":
+            self._markup_view.show_state(state)
+        self._markup_bar.set_has_marks(bool(state.marks))
         self._bottom.set_ratio_label(ratio_name(self._canvas.aspect(), self._canvas.original_aspect()))
         changed = not self._canvas.is_unchanged()
         for widget in (self._reset, self._save_btn):
@@ -444,7 +495,11 @@ class EditorView(QWidget):
         self._message.setGeometry(self._canvas.geometry())
         self._place_corner_close()
         window = self.window()
-        self._header.set_maximized(window.isMaximized() or window.isFullScreen())
+        large = window.isMaximized() or window.isFullScreen()
+        self._header.set_maximized(large)
+        for button in self._tabs.values():
+            button.set_labelled(large and self.width() >= LABEL_WIDTH)
+        self._zoom_bar.setVisible(self.width() >= 900)
 
     def keyPressEvent(self, event) -> None:
         key = event.key()
