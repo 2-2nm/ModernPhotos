@@ -4,6 +4,7 @@ from PySide6.QtGui import QAction, QKeySequence
 from ...services.wallpaper import is_supported as wallpaper_supported
 from ..common.icons import icon
 from ..common.motion import AnimatedMenu, PHOTO_MENU_DURATION, PHOTO_MENU_SLIDE, add_danger_action
+from ..common.redate_dialog import open_redate
 
 
 class ContextMenuMixin:
@@ -75,6 +76,7 @@ class ContextMenuMixin:
             add_item("Remove from album", "album-minus", lambda: self._remove_from_album(items))
 
         add_item("Rename", "rename", lambda: self._rename_item(items[0]), shortcut="F2", enabled=single)
+        add_item("Randomize date...", "calendar", lambda: open_redate(self, items))
         add_item(
             "Open in File Explorer",
             "folder-open",

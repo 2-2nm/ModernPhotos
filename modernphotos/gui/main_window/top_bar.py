@@ -170,6 +170,10 @@ class TopBar(QWidget):
         left = self.title_pill.geometry().right() + 1 + self.SEARCH_GAP
         right = (self.toolbar_pill if self.toolbar_pill.isVisible() else self._controls).geometry().left()
         right -= self.SEARCH_GAP
+        fits = right - left >= self.SEARCH_MIN_WIDTH
+        self._search.setVisible(fits)
+        if not fits:
+            return
         centre = self.mapFrom(self._window, QPoint(self._window.width() // 2, 0)).x()
         half = min(centre - left, right - centre)
         width = int(max(self.SEARCH_MIN_WIDTH, min(self.SEARCH_MAX_WIDTH, 2 * half)))

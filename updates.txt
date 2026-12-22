@@ -2,10 +2,42 @@ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 #                     | Modern Photos - Updates |                           #
 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
---------------------
-Date   : 2026-12-18
-Version:
---------------------
+----------------------------------
+Date   : 2026-12-23
+Version: 1.0.4.12.26 (Source only)
+----------------------------------
+
+## Hint
+- something is waiting under the tree... 12/25
+
+## Notes
+- i'm not sure about this version, so i'm not gonna compile it yet
+
+## New feature
+- NPI2, the new .npi format: the name, size, metadata, thumbnail and image
+  inside the file are now scrambled, so they can't be read in a text editor.
+  This is obfuscation, not encryption. Old NPI1 files can still be opened
+- randomize date in the "..." menu and the right-click menu: pick a range
+  (month/year), optional hours, keep current order, and skip photos with
+  EXIF date (on by default)
+- undo date change in the "..." menu to get the original date back
+
+## Bug Fix/Improvement
+
+# Gallery
+- fixed Cancel overlapping the search box in select mode, the search box is
+  now hidden when there is not enough space
+
+# Photo viewer
+- fixed the "<" button when Info is open: the 20% hover area now starts
+  after the Info panel, not at the left edge of the window
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+------------------------------
+Date   : 2026-12-20
+Version: 0.1.306 (Source only)
+------------------------------
 
 ## Notes
 

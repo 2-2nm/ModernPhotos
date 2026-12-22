@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QMenu, QPushButton, QToolButt
 from ...config import ROW_PRESETS
 from ..common.icons import icon, icon_with_chevron
 from ..common.motion import AnimatedMenu
+from ..common.redate_dialog import open_redate
 from ..gallery.model import KindFilter, SortMode
 from .top_bar import DropdownToolButton, PILL_HEIGHT
 
@@ -97,6 +98,17 @@ class ToolbarMixin:
         self._refresh_action.setIcon(icon("refresh"))
         more_menu.addAction(self._select_all_action)
         more_menu.addAction(self._select_none_action)
+        more_menu.addSeparator()
+        redate = more_menu.addAction(icon("calendar"), "Randomize date...")
+        redate.triggered.connect(lambda: open_redate(self, self._selected_items()))
+        undo_redate = more_menu.addAction(icon("refresh"), "Undo date change")
+        undo_redate.triggered.connect(lambda: open_redate(self, self._selected_items(), undo=True))
+
+        def sync_redate() -> None:
+            for action in (redate, undo_redate):
+                action.setEnabled(bool(self._view.selected_rows()))
+
+        more_menu.aboutToShow.connect(sync_redate)
         more_menu.addSeparator()
         more_menu.addAction(self._refresh_action)
         self._set_button_menu(more, more_menu)
