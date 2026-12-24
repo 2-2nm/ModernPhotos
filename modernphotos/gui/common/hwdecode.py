@@ -40,6 +40,7 @@ GPU_PREFERENCE = {"default": 0, "intel": 1, "nvidia": 2}  # 1 = power saving (iG
 _REGISTRY_KEY = r"Software\Microsoft\DirectX\UserGpuPreferences"
 
 _started_with: str | None = None
+_added_env: dict[str, str | None] = {}  # variables set by configure() -> their value before
 
 
 # ---- the saved choice -----
@@ -133,6 +134,20 @@ def restart_arguments() -> list[str]:
     return list(getattr(sys, "orig_argv", [sys.executable] + sys.argv)[1:])
 
 
+def restore_environment() -> None:
+    """Undo what configure() put in the environment.
+
+    A restarted process inherits it, and configure() never overwrites a variable that is already
+    set, so without this the new run would keep the old decoder.
+    """
+    for name, value in _added_env.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    _added_env.clear()
+
+
 # ---- startup -----
 
 
@@ -153,6 +168,7 @@ def configure() -> str:
     device = chosen_device()
     if "QT_FFMPEG_DECODING_HW_DEVICE_TYPES" not in os.environ:
         # Qt only parses a list of known names, so an unknown one ("none") switches every GPU decoder off.
+        _added_env["QT_FFMPEG_DECODING_HW_DEVICE_TYPES"] = None
         os.environ["QT_FFMPEG_DECODING_HW_DEVICE_TYPES"] = device
     gpu = os.environ.get("NPI_GPU", "").strip().lower()
     if gpu:
@@ -161,6 +177,7 @@ def configure() -> str:
     else:
         apply_gpu_preference(resolve(_started_with)[1])  # idempotent; makes sure the entry matches the choice
     if os.environ.get("NPI_HWDECODE_LOG") == "1":
+        _added_env["QT_LOGGING_RULES"] = os.environ.get("QT_LOGGING_RULES")
         rules = os.environ.get("QT_LOGGING_RULES", "")
         os.environ["QT_LOGGING_RULES"] = (rules + ";" if rules else "") + "qt.multimedia.ffmpeg*=true"
         print(f"[modernphotos] hardware decoding: {device} (choice: {_started_with})", file=sys.stderr)

@@ -2,6 +2,36 @@ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 #                     | Modern Photos - Updates |                           #
 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
+-----------------------------
+Date   :
+Version: 1.0.4.12.26 EXTENDED
+-----------------------------
+
+## Notes
+- it's the actual "release" version, the 0.1.xxx are beta versions
+
+## New feature
+- Auto update: the app checks for a new version once a day when it starts
+- FAQ page in Settings
+- the sidebar and the Settings category list collapse to icons when the
+  window is small
+
+## Bug Fix/Improvement
+
+# Sidebar
+- better readability: bigger and bolder text in the same font as the title,
+  and the item counts are now visible on top of a sidebar picture
+- fixed the "i" in Videos looking like a capital "I"
+
+# Icons
+- several icon changes
+
+# Other
+- removed PyAV, saving up to 60 MB. AV1 videos now need a graphics
+  processor that can decode AV1
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
 ----------------------------------
 Date   : 2026-12-23
 Version: 1.0.4.12.26 (Source only)
@@ -27,6 +57,12 @@ Version: 1.0.4.12.26 (Source only)
 # Gallery
 - fixed Cancel overlapping the search box in select mode, the search box is
   now hidden when there is not enough space
+
+# Settings
+- fixed the stutter when a FAQ answer opens or closes
+- About: added "What's new", updated the descriptions, added SQLite, PyAV and
+  PyInstaller to the third party list, and websites can now be clicked to open
+  in your browser
 
 # Photo viewer
 - fixed the "<" button when Info is open: the 20% hover area now starts

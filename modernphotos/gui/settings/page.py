@@ -1,15 +1,18 @@
 """The Settings page: Windows 11 Photos-style cards, switches and dropdowns."""
 
 import platform
+import sqlite3
+import os
 import sys
 import uuid
 from importlib import metadata
 from pathlib import Path
 
 from PySide6 import __version__ as PYSIDE_VERSION
-from PySide6.QtCore import QEvent, QPoint, QProcess, QRect, QRectF, QSize, Qt, QTimer, Signal, qVersion
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QProcess, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal, qVersion
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import (
+    QGridLayout,
     QAbstractButton,
     QApplication,
     QFileDialog,
@@ -25,13 +28,15 @@ from PySide6.QtWidgets import (
 from ... import __version__
 from ...config import APP_TITLE
 from ...formatting import human_size
-from ...services import shell_registration
+from ...whats_new import new_features
+from ...services import shell_registration, updater
 from ..theme import accent, theme
 from .accent_picker import ColorDot, open_accent_dialog
 from .nav import NavList
 from .slider import SmoothSlider
 from ..common.branding import logo_pixmap
 from ..common import gpuinfo, hwdecode
+from ..common.updates import update_controller
 from ..common.dialogs import FloatDialog, button_row, dialog_label, make_button, warn
 from ..common.icons import draw_icon, icon
 from ..common.motion import (
@@ -53,6 +58,8 @@ from ..backdrop.mica_render import MAX_MICA_BLUR
 COLUMN_MAX_WIDTH = 956
 SECTION_GAP = 72  # px between two categories in the one long column
 NAV_WIDTH = 240
+NAV_COMPACT_WIDTH = 64
+NAV_COMPACT_BELOW = 1000
 # (key, label, icon) in the order they appear in the list on the left
 CATEGORIES = [
     ("personalization", "Personalization", "palette"),
@@ -62,6 +69,7 @@ CATEGORIES = [
     ("files", "Files", "folder"),
     ("storage", "Storage", "storage"),
     ("about", "About", "info"),
+    ("faq", "FAQ", "help"),
 ]
 CARD_RADIUS = 4
 DUPLICATES_TEXT = "Find photos that are exact copies of each other, so the extra copies can be removed to free up space"
@@ -71,6 +79,7 @@ SIMILAR_IGNORED_TEXT = "Groups and photos you mark as not similar are remembered
 SIMILAR_LEVELS = ("Strict", "Balanced", "Loose")
 FADE_HEIGHT = 500  # px of dimming at the top and bottom edge of a page; the content scrolls through it
 DETAIL_INDENT = 58
+FAQ_DURATION = 220  # ms to unfold / fold an answer
 
 THEME_OPTIONS = [("Light", "light"), ("Dark", "dark"), ("Windows default", "system")]
 ACCENT_OPTIONS = [("Windows accent", accent.MODE_SYSTEM), ("Automatic", accent.MODE_AUTOMATIC), ("Manual", accent.MODE_MANUAL)]
@@ -94,34 +103,70 @@ ABOUT_APP = [
     (
         "gallery", "A gallery for your own photos and videos",
         "Modern Photos shows the pictures and clips that are already in your folders, grouped by day with a "
-        "year timeline, and opens them in an immersive viewer. It is a desktop program written in Python on top of Qt.",
+        "year timeline. It opens JPEG, PNG, WebP, GIF, BMP, TIFF, HEIC and AVIF photos and MP4, MOV, MKV, WebM "
+        "and other videos. It is a desktop program written in Python on top of Qt.",
     ),
     (
         "folder", "Your library is your folders",
-        "Add folders with Import; their subfolders are always included. Nothing is copied into the app: "
-        "files stay where they are and are only changed when you rename, rotate, move or delete them yourself.",
-    ),
-    (
-        "export", "The .npi format",
-        "Pack folder converts the images of a folder to .npi files and Restore folder turns them back into regular "
-        "images. The same two actions are available on the command line (python -m modernphotos dump / restore / verify / info).",
+        "Use Add a folder in the sidebar; subfolders are always included. Nothing is copied into the app: files "
+        "stay where they are. Albums only group them inside the app and never move or delete a file.",
     ),
     (
         "eye", "Photo and video viewer",
-        "The viewer has floating controls that fade out when the mouse is idle, a thumbnail filmstrip, zoom, "
-        "an info card with EXIF data, a slideshow and printing. Videos play in the same window; "
-        "Settings > Videos chooses how they are decoded.",
+        "Floating controls that fade out when the mouse is idle, a filmstrip, zoom, an info card with EXIF data, "
+        "a slideshow, printing and Resize image. Videos play in the same window, with "
+        "optional hardware acceleration.",
+    ),
+    (
+        "adjust", "Built-in editor",
+        "Crop and rotate, adjustments, filters and markup with pens, a highlighter, lines and arrows.",
+    ),
+    (
+        "search", "Duplicate and similar photos",
+        "Settings > Storage finds exact copies, and photos that look alike such as resized or re-saved versions.",
+    ),
+    (
+        "box", "The .npi format",
+        "Pack folder converts the images of a folder to .npi files and Unpack folder turns them back into regular "
+        "images. New files use NPI2, which scrambles the contents so they can't be read in a text editor. This is "
+        "not encryption. Old NPI1 files still open. Command line: python -m modernphotos dump / restore / verify / info.",
     ),
     (
         "storage", "What is stored on this computer",
-        "Your preferences, the list of folders, favorites and the window layout are kept by Qt in the user settings. "
-        "Thumbnails and the media index are two SQLite databases in the cache folder (%LOCALAPPDATA%\\ModernPhotos on Windows); "
-        "Settings > Storage deletes the thumbnails, and they are made again when needed.",
+        "Your preferences, folders, favorites, albums and window layout are kept by Qt in the user settings. "
+        "Thumbnails and the media index are two SQLite databases in the cache folder (%LOCALAPPDATA%\\ModernPhotos "
+        "on Windows); Settings > Storage deletes the thumbnails, and they are made again when needed.",
     ),
     (
         "info", "Privacy",
-        "Everything happens on this computer. The program contains no code that connects to the internet, "
-        "and location data in photos is only shown in the info panel when you turn that on in Settings > General.",
+        "Your photos and videos stay on this computer. The app itself only connects to GitHub, to check for and "
+        "download updates (automatic checks can be turned off above). The links below open in your web browser. "
+        "Location data in photos is only shown in the info panel when you turn that on in Settings > General.",
+    ),
+]
+
+# Frequently asked questions: (question, answer)
+FAQ = [
+    (
+        "What is NPI?",
+        "The app's own file format. It wraps one photo, with its original name, details and thumbnail, "
+        "in a .npi file. The photo inside is not compressed or changed.",
+    ),
+    (
+        "Is it safe?",
+        "Your photos stay on this computer, and the internet is only used for updates. Unpacking gives back the "
+        "exact original photo. NPI only hides the contents, it is not encryption, so don't use it to protect secrets.",
+    ),
+    (
+        "I can't open an AV1 video",
+        "Set Settings > Videos > Hardware acceleration to Automatic, then restart the app. Your graphics "
+        "processor must be able to decode AV1: Intel 11th gen or newer (2020), most AMD Ryzen with built-in graphics from the 6000 series on (2022; not the 7030 series), "
+        "NVIDIA RTX 30 or newer (2020), or AMD Radeon RX 6600 or newer (2021).",
+    ),
+    (
+        "I can't restore my NPI files",
+        "You can, unless the file is damaged. Use Settings > Files > Unpack folder. "
+        "If it still fails, update Modern Photos and try again.",
     ),
 ]
 
@@ -140,9 +185,14 @@ def third_party() -> list[tuple[str, str, str, str, str]]:
     return [
         (
             "Python", platform.python_version(), "PSF License",
-            "The language and runtime. Its standard library provides the SQLite databases, hashing, threads and "
-            "the Windows registry and ctypes bridges. SQLite itself is in the public domain.",
+            "The language and runtime. Its standard library provides hashing, threads, update downloads and "
+            "the Windows registry and ctypes bridges.",
             "python.org",
+        ),
+        (
+            "SQLite", sqlite3.sqlite_version, "Public domain",
+            "The databases for thumbnails and the media index.",
+            "sqlite.org",
         ),
         (
             "Qt for Python (PySide6)", _dist_version("PySide6") or PYSIDE_VERSION, "LGPL v3",
@@ -156,7 +206,7 @@ def third_party() -> list[tuple[str, str, str, str, str]]:
             "ffmpeg.org",
         ),
         (
-            "Pillow", _dist_version("Pillow", "pillow"), "HPND License",
+            "Pillow", _dist_version("Pillow", "pillow"), "MIT-CMU License",
             "Opens and converts images, makes thumbnails and rotates photos.",
             "python-pillow.org",
         ),
@@ -175,6 +225,11 @@ def third_party() -> list[tuple[str, str, str, str, str]]:
             "Inter typeface", "", "SIL Open Font License 1.1",
             "The font of the whole interface (Regular, Medium, SemiBold and Bold). \u00a9 The Inter Project Authors.",
             "github.com/rsms/inter",
+        ),
+        (
+            "PyInstaller", "", "GPL v2 or later, with bootloader exception",
+            "Builds the Windows app. Its small startup program (the bootloader) is part of the .exe.",
+            "pyinstaller.org",
         ),
         (
             "Windows system interfaces", "", "Part of Windows",
@@ -423,6 +478,32 @@ class FadingScrollArea(SmoothScrollArea):
 CLEAR_CACHE_TEXT = "Delete saved thumbnails. They are generated again the next time they are needed."
 
 
+class LinkLabel(QLabel):
+    """A website shown as a link; a click (or Enter) opens it in the default browser."""
+
+    def __init__(self, site: str, parent=None):
+        super().__init__(parent)
+        self.site = site
+        self.url = f"https://{site}"
+        self.setObjectName("CardDesc")
+        self.setTextFormat(Qt.TextFormat.RichText)
+        self.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)  # only the text is clickable
+        self.setToolTip(self.url)
+        self.linkActivated.connect(self._open)
+        theme.signals().changed.connect(self._recolor)
+        self._recolor()
+
+    def _recolor(self, *_args) -> None:
+        color = _tone("accent").name()  # rich-text links ignore the style sheet, so the color goes in the markup
+        self.setText(f'<a href="{self.url}" style="color: {color};">{self.site}</a>')
+
+    def _open(self, url: str) -> None:
+        QDesktopServices.openUrl(QUrl(url))
+
+
 class SettingCard(QFrame):
     """One row: glyph, title + description, and a control on the right."""
 
@@ -438,6 +519,7 @@ class SettingCard(QFrame):
             row.addWidget(Glyph(glyph, 20), 0, Qt.AlignmentFlag.AlignVCenter)
         texts = QVBoxLayout()
         texts.setSpacing(1)
+        self.texts = texts
         self.title_label = QLabel(title)
         self.title_label.setObjectName("CardTitle")
         texts.addWidget(self.title_label)
@@ -500,7 +582,15 @@ class AboutCard(QFrame):
         texts.addWidget(name)
         texts.addWidget(notice)
         head_row.addLayout(texts, 1)
-        version = QLabel(__version__)
+        controller = update_controller()
+        self.update_button = QPushButton()
+        self.update_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update_button.clicked.connect(lambda: controller.check(manual=True))
+        controller.busy_changed.connect(lambda busy: self.update_button.setEnabled(not busy))
+        controller.available_changed.connect(self._show_update_state)
+        self._show_update_state(controller.available_version())
+        head_row.addWidget(self.update_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        version = QLabel(updater.display_version(__version__))
         version.setObjectName("CardValue")
         head_row.addWidget(version, 0, Qt.AlignmentFlag.AlignVCenter)
         outer.addWidget(head)
@@ -520,6 +610,107 @@ class AboutCard(QFrame):
         session.setMinimumHeight(44)
         details.addWidget(session)
         outer.addWidget(self._details)
+
+
+    def _show_update_state(self, version: str) -> None:
+        self.update_button.setText("Update" if version else "Check for updates")
+        self.update_button.setObjectName("DialogPrimary" if version else "")
+        self.update_button.style().unpolish(self.update_button)
+        self.update_button.style().polish(self.update_button)
+
+
+class FaqCard(QFrame):
+    """A question that unfolds its answer when clicked."""
+
+    resizing = Signal()  # the card changed height during the animation: the page must follow in the same frame
+
+    def __init__(self, question: str, answer: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("SettingCard")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._open = False
+        self._moving = False
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(18, 0, 16, 0)
+        outer.setSpacing(0)
+        head = QWidget()
+        head.setMinimumHeight(56)
+        row = QHBoxLayout(head)
+        row.setContentsMargins(0, 0, 0, 0)
+        title = QLabel(question)
+        title.setObjectName("CardTitle")
+        row.addWidget(title, 1)
+        self._chevron = Glyph("chevron-down", 12, "text")
+        row.addWidget(self._chevron, 0, Qt.AlignmentFlag.AlignVCenter)
+        outer.addWidget(head)
+
+        self._answer = QLabel(answer)
+        self._answer.setObjectName("CardDesc")
+        self._answer.setWordWrap(True)
+        self._answer.setIndent(0)
+        self._answer.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self._answer.setMaximumHeight(0)
+        self._answer.hide()
+        outer.addWidget(self._answer)
+
+        # an even ease-out: the sharper "decelerate" curve covers most of the way in the first frame or two
+        self._animation = make_animation(self, FAQ_DURATION, QEasingCurve(QEasingCurve.Type.OutCubic))
+        self._animation.valueChanged.connect(self._on_step)
+        self._animation.finished.connect(self._settle)
+
+    def is_open(self) -> bool:
+        return self._open
+
+    def toggle(self) -> None:
+        self._open = not self._open
+        self._moving = True
+        start = self._answer.height() if self._answer.isVisible() else 0
+        self._animation.stop()
+        self._answer.setFixedHeight(start)  # hold it: freeing the minimum would snap to the text's own height
+        self._answer.show()
+        self._chevron._name = "chevron-up" if self._open else "chevron-down"
+        self._chevron.update()
+        self._animation.setStartValue(float(start))
+        self._animation.setEndValue(float(self._answer_height() if self._open else 0))
+        self._animation.start()
+
+    def _on_step(self, value: float) -> None:
+        self._answer.setFixedHeight(round(value))
+        self.resizing.emit()
+
+    def _settle(self) -> None:
+        self._moving = False
+        if self._open:
+            self._fit_answer()
+        else:
+            self._answer.hide()
+        self.resizing.emit()
+
+    def _answer_height(self) -> int:
+        box = QRect(0, 0, self.width() - 36, 100000)
+        text = self._answer.fontMetrics().boundingRect(box, Qt.TextFlag.TextWordWrap, self._answer.text())
+        return text.height() + 18  # room under the text
+
+    def _fit_answer(self) -> None:
+        self._answer.setFixedHeight(self._answer_height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._open and not self._moving:
+            self._fit_answer()
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.toggle()
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.toggle()
+        else:
+            super().keyPressEvent(event)
 
 
 class AccentCard(QFrame):
@@ -1230,7 +1421,7 @@ class SettingsPage(QWidget):
         self.hwaccel_dropdown = Dropdown(options, saved if any(key == saved for _label, key in options) else hwdecode.AUTO)
         self.hwaccel_dropdown.value_changed.connect(self._on_hwaccel)
         self._card(
-            "video", "Hardware acceleration",
+            "chip-bolt", "Hardware acceleration",
             "Decode videos on the graphics processor. Automatic lets the system choose; pick a GPU to run "
             "Modern Photos on it (useful on laptops with integrated and dedicated graphics)",
             self.hwaccel_dropdown,
@@ -1366,6 +1557,8 @@ class SettingsPage(QWidget):
         self._begin_page("about")
         self.about = AboutCard()
         self._column.addWidget(self.about)
+        self._add_update_cards()
+        self._add_whats_new()
         self._section("About Modern Photos", gap=16)
         for glyph, title, text in ABOUT_APP:
             self._card(glyph, title, text, None)
@@ -1373,15 +1566,23 @@ class SettingsPage(QWidget):
         for name, version, license_name, purpose, site in third_party():
             value = QLabel(license_name)
             value.setObjectName("CardValue")
-            self._card(None, f"{name} {version}".strip(), f"{purpose}\n{site}", value)
+            card = self._card(None, f"{name} {version}".strip(), purpose, value)
+            card.texts.addWidget(LinkLabel(site), 0, Qt.AlignmentFlag.AlignLeft)
         self._section("Licenses", gap=16)
         self._card(
             None, "Each component keeps its own license",
             "The programs above belong to their authors and are used under the licenses named next to them. "
-            "Their full texts are on the websites listed under each entry; the Inter license is also in "
-            "modernphotos/assets/fonts. Qt and FFmpeg are used as separate libraries.",
+            "Their websites are linked under each entry; the Inter license is also in modernphotos/assets/fonts. "
+            "Qt and FFmpeg are used as separate libraries.",
             None,
         )
+        self._end_page()
+
+        self._begin_page("faq")
+        for question, answer in FAQ:
+            card = FaqCard(question, answer)
+            card.resizing.connect(self._follow_card)
+            self._column.addWidget(card)
         self._end_page()
 
         self._nav_list.set_current(CATEGORIES[0][0], animate=False)
@@ -1406,6 +1607,9 @@ class SettingsPage(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        compact = self.width() < NAV_COMPACT_BELOW
+        self._nav.setFixedWidth(NAV_COMPACT_WIDTH if compact else NAV_WIDTH)
+        self._nav_list.set_compact(compact)
         self._place_nav()
 
     def _place_nav(self) -> None:
@@ -1475,6 +1679,35 @@ class SettingsPage(QWidget):
         self._body_layout.setContentsMargins(32, top, 32, bottom)
         self._body_layout.activate()  # the sections moved: read their new positions
         self._on_scrolled(self._scroll.verticalScrollBar().value())
+
+    def _follow_card(self) -> None:
+        """Resize the column now, not on the next event-loop turn.
+
+        Otherwise a frame is painted with the card at its new height inside a column still at the old one;
+        the layout shares out the difference, and the cards on the page jump up and down on every step."""
+        card = self.sender()
+        body = self._scroll.widget()
+        widget = card
+        while widget is not None and widget is not body:  # drop the cached sizes from the card up to the column
+            widget.updateGeometry()
+            widget = widget.parentWidget()
+            if widget is not None and widget.layout() is not None:
+                widget.layout().invalidate()
+        self._fit_body()
+        self._layout_sections()  # the room below the last section depends on that section's height
+        self._fit_body()
+
+    def _fit_body(self) -> None:
+        """Give the scrolling column the height its content asks for (the scroll area would do it one turn later)."""
+        body = self._scroll.widget()
+        self._body_layout.invalidate()
+        viewport = self._scroll.viewport()
+        width = viewport.width()
+        wanted = self._body_layout.totalHeightForWidth(width) if self._body_layout.hasHeightForWidth() else -1
+        if wanted < 0:
+            wanted = self._body_layout.totalSizeHint().height()
+        body.resize(width, max(viewport.height(), wanted))
+        self._body_layout.activate()
 
     def _on_user_scrolled(self) -> None:
         self._navigating = False
@@ -1565,6 +1798,43 @@ class SettingsPage(QWidget):
         self._column.addWidget(card)
         return card
 
+    def _add_update_cards(self) -> None:
+        self.auto_update_switch = SwitchRow(prefs().get("update_auto_check"))
+        self.auto_update_switch.switch.toggled.connect(lambda on: prefs().set("update_auto_check", on))
+        self._card(
+            "info", "Check for updates automatically",
+            "Once a day when the app starts. Nothing is installed without asking you", self.auto_update_switch,
+        )
+
+    def _add_whats_new(self) -> None:
+        """New features of the running version only, read from updates.txt."""
+        version = updater.base_version(__version__)  # without "-extended", "(Source only)", ...
+        features = new_features(version)
+        if not features:
+            return
+        self._section(f"What's new in {updater.display_version(__version__)}", gap=16)
+        card = self._card("sparkle", "", "", None)
+        card.title_label.hide()
+        # bullet and text in separate columns, so wrapped lines start under the text, not under the bullet
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(1)
+        grid.setColumnStretch(1, 1)
+        for row, item in enumerate(features):
+            bullet = QLabel("\u2022")
+            bullet.setObjectName("CardDesc")
+            text = QLabel(item[:1].upper() + item[1:])
+            text.setObjectName("CardDesc")
+            text.setTextFormat(Qt.TextFormat.PlainText)
+            text.setWordWrap(True)
+            grid.addWidget(bullet, row, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(text, row, 1, Qt.AlignmentFlag.AlignTop)
+        # keep bullet and text on the same top line, then center the whole list in the card
+        card.texts.addStretch()
+        card.texts.addLayout(grid)
+        card.texts.addStretch()
+
     def _refresh_open_with(self) -> None:
         registered = shell_registration.is_registered()
         self.open_with_button.setText("Remove" if registered else "Add")
@@ -1604,7 +1874,13 @@ class SettingsPage(QWidget):
         self.restart_card.setVisible(self.hwaccel_dropdown.value() != hwdecode.started_with())
 
     def _restart(self) -> None:
-        if QProcess.startDetached(sys.executable, hwdecode.restart_arguments()):
+        hwdecode.restore_environment()  # otherwise the new process keeps the old decoder
+        if getattr(sys, "frozen", False):
+            os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # start as a fresh instance, not a child
+        # Without file arguments: those would be handed over to this (closing) instance
+        opened = set(sys.argv[1:])
+        arguments = [a for a in hwdecode.restart_arguments() if not (a in opened and os.path.isfile(a))]
+        if QProcess.startDetached(sys.executable, arguments):
             QApplication.quit()
 
     def set_cache_usage(self, count: int, size: int) -> None:

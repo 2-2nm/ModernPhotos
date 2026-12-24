@@ -29,7 +29,7 @@ from .imaging import (
     read_image_facts,
 )
 from .records import NpiMeta, NpiRecord
-from .video import build_video_thumbnail, read_video_facts, video_support_available
+from .video import build_video_thumbnail, read_video_facts
 
 __all__ = [
     "ImageFormat",
@@ -64,7 +64,6 @@ __all__ = [
     "restore_target",
     "unpack_file",
     "upgrade_npi",
-    "video_support_available",
     "verify_npi",
     "write_npi",
 ]

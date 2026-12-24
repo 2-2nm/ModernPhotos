@@ -27,6 +27,7 @@ NAV_ICON_X = 13  # icon x of the top-level rows, relative to the row's own inden
 FOLDER_ICON_X = 8  # folders sit left of the indent because the chevron lives in front of the icon
 CHEVRON_GAP = 18
 ROW_HEIGHT = 36
+SIDEBAR_AUTO_COLLAPSE_WIDTH = 1200
 SEPARATOR_HEIGHT = 10
 ROW_RADIUS = 12.0
 INDENT = 16

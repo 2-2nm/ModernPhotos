@@ -8,15 +8,12 @@ rem  Keeps the size down by
 rem    1. building in a fresh virtual environment that holds ONLY requirements.txt
 rem       (so nothing else installed on this PC, like numpy or matplotlib, can get in),
 rem    2. leaving out every Qt module and Python module the app never imports,
-rem    3. leaving out PyAV (a second FFmpeg, ~60 MB) unless WITH_AV=1,
-rem    4. deleting Qt files that are never needed (software OpenGL, translations).
+rem    3. deleting Qt files that are never needed (software OpenGL, translations).
 rem
 rem  Options (set them before running, e.g.  set ONEFILE=1 ^& build_windows.bat):
 rem    ONEFILE=1   one .exe instead of a folder (smaller download, slower start)
 rem    NOPAUSE=1   do not wait for a key at the end (for scripts); by default the window
 rem                stays open after an error, and after a build started with a double-click
-rem    WITH_AV=1   keep PyAV: video thumbnails in the gallery (video playback in
-rem                the viewer uses Qt Multimedia and does not need it)
 
 cd /d "%~dp0"
 
@@ -27,7 +24,6 @@ echo %cmdcmdline% | find /i "%~nx0" >nul && set "DBLCLICK=1"
 set "APP_NAME=Modern Photos"
 set "VENV=.buildvenv"
 if not defined ONEFILE set "ONEFILE=0"
-if not defined WITH_AV set "WITH_AV=1"
 
 rem // Python
 set "PY="
@@ -50,9 +46,6 @@ set "VPY=%VENV%\Scripts\python.exe"
 echo [2/4] Installing requirements...
 "%VPY%" -m pip install --disable-pip-version-check -q --upgrade pip || goto :fail
 "%VPY%" -m pip install --disable-pip-version-check -q -r requirements.txt pyinstaller || goto :fail
-if "%WITH_AV%"=="1" (
-    "%VPY%" -m pip install --disable-pip-version-check -q av || goto :fail
-)
 
 rem // what is left out
 rem Qt modules the app does not use. Used and therefore kept: QtCore, QtGui, QtWidgets,
@@ -71,10 +64,9 @@ for %%m in (
     PySide6.QtTextToSpeech PySide6.QtSpatialAudio PySide6.QtHttpServer PySide6.QtNetworkAuth
     PySide6.QtDBus PySide6.QtConcurrent PySide6.QtAxContainer PySide6.QtSvgWidgets
     PySide6.QtOpenGLWidgets PySide6.QtVirtualKeyboard PySide6.QtShaderTools
-    PyQt5 PyQt6 PySide2 tkinter unittest pytest numpy matplotlib scipy pandas setuptools pkg_resources
+    av PyQt5 PyQt6 PySide2 tkinter unittest pytest numpy matplotlib scipy pandas setuptools pkg_resources
     PIL.ImageTk PIL.ImageQt
 ) do set "EXCL=!EXCL! --exclude-module %%m"
-if not "%WITH_AV%"=="1" set "EXCL=!EXCL! --exclude-module av"
 
 rem // build
 set "MODE=--onedir"
@@ -87,6 +79,7 @@ echo [3/4] Building %APP_NAME% (this takes a few minutes)...
     --add-data "modernphotos\assets\fonts;modernphotos\assets\fonts" ^
     --add-data "modernphotos\assets\icon.png;modernphotos\assets" ^
     --add-data "modernphotos\assets\modern-photos.ico;modernphotos\assets" ^
+    --add-data "updates.txt;." ^
     --copy-metadata PySide6 --copy-metadata Pillow --copy-metadata pillow-heif --copy-metadata Send2Trash ^
     !EXCL! ^
     run.py || goto :fail

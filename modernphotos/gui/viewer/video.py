@@ -19,6 +19,7 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, QUrl, Si
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QWidget
 
+from ...npi.video import is_av1
 from ..common.icons import draw_icon
 from ..theme.preferences import prefs
 from . import geometry as geo
@@ -35,10 +36,15 @@ def _dbg(message: str) -> None:
         print(f"[modernphotos video] {message}", file=sys.stderr, flush=True)
 
 
-SOFTWARE_AFTER_MS = 2500  # an AV1 clip with no picture after this long is handed to the software player
 BAR_HEIGHT = 40
 BAR_MAX_WIDTH = 640
 _QT_MISSING = False
+SEEK_THROTTLE_MS = 200
+SEEK_WAIT_MS = 2000  # resume anyway when the target frame is not reported
+SEEK_TOLERANCE_US = 500_000
+AV1_CHECK_MS = 4000  # an AV1 clip with no picture after this long cannot be decoded
+AV1_CPU_MESSAGE = "AV1 codec isn't supported on CPU."
+AV1_GPU_MESSAGE = "Your GPU doesn't support AV1 decoding."
 
 
 def video_playback_available() -> bool:
@@ -104,9 +110,6 @@ class VideoSurface(QWidget):
         self._insets = (0, 0, 0, 0)
         self._zone_start = 0
         self._frame = None
-        self._soft = None  # SoftwarePlayer (PyAV, CPU) while QtMultimedia cannot play the clip, else None
-        self._tried_soft = False  # the software player is tried once per clip
-        self._got_frame = False  # QtMultimedia has delivered a picture for the current clip
         self._loop = False
         self._frame_serial = 0  # bumped for every new frame; keys the scaled copy below
         self._fitted: QImage | None = None  # the current frame scaled to its on-screen size
@@ -139,14 +142,6 @@ class VideoSurface(QWidget):
         self._badge = _PlayBadge(self)
         self._gpu_active = self._widget is not None
         self._gpu_wanted = self._gpu_active  # what the window asked for; kept while the software player is on
-        self._watch = QTimer(self)  # an AV1 clip that shows no picture after a while is handed to PyAV
-        self._watch.setSingleShot(True)
-        self._watch.timeout.connect(self._check_stalled)
-        if self._widget is not None:
-            try:
-                self._widget.videoSink().videoFrameChanged.connect(self._note_frame)
-            except AttributeError:
-                pass
         self._sink = QVideoSink(self)
         self._sink.videoFrameChanged.connect(self._on_frame)
         if self._widget is None:
@@ -157,29 +152,47 @@ class VideoSurface(QWidget):
         self._player.mediaStatusChanged.connect(self._on_status)
         self._player.errorOccurred.connect(self._on_error)
 
+        # While seeking a playing clip it is held paused until the target frame is decoded; otherwise
+        # the clock runs on during decoding and the late frames are then rushed through to catch up.
+        self._seek_target: int | None = None  # microseconds; not None = resume when it shows
+        self._seek_sink = None
+        self._seek_timer = QTimer(self)
+        self._seek_timer.setSingleShot(True)
+        self._seek_timer.setInterval(SEEK_WAIT_MS)
+        self._seek_timer.timeout.connect(self._resume_after_seek)
+
+        self._got_picture = False
+        self._watching = False  # listening to the video widget until the first picture
+        self._av1_timer = QTimer(self)
+        self._av1_timer.setSingleShot(True)
+        self._av1_timer.setInterval(AV1_CHECK_MS)
+        self._av1_timer.timeout.connect(self._fail_av1)
+
     # // control
 
     def load(self, path: Path, autoplay: bool = True) -> None:
-        self._leave_software()
+        self._end_seek()
         self._path = path
         self._frame = None
-        self._got_frame = False
-        self._tried_soft = False
         self.update()
-        if os.environ.get("NPI_AV1_SOFTWARE") == "1":  # always decode AV1 on the CPU (handy to test it)
-            from . import swplayer
-
-            if swplayer.available() and swplayer.video_codec_name(path) == "av1" and self._start_software(autoplay):
-                return
+        self._av1_timer.stop()
+        self._got_picture = False
+        # The file is only read for the codec when it matters: CPU decoding, or no picture at all
+        if os.environ.get("QT_FFMPEG_DECODING_HW_DEVICE_TYPES") == "none" and is_av1(path):
+            self._player.stop()
+            self._player.setSource(QUrl())  # nothing to play: drop the previous clip
+            self._update_badge()
+            self.failed.emit(AV1_CPU_MESSAGE)
+            return
+        self._watch(True)
         self._player.setSource(QUrl.fromLocalFile(str(path)))
         if autoplay:
             self._player.play()
-            self._watch.start(SOFTWARE_AFTER_MS)
 
     def release(self) -> None:
         """Let go of the file (Windows will not delete or rename a clip that is still open)."""
-        self._watch.stop()
-        self._leave_software()
+        self._end_seek()
+        self._av1_timer.stop()
         self._player.stop()
         self._player.setSource(QUrl())
         self._frame = None
@@ -191,13 +204,11 @@ class VideoSurface(QWidget):
         return self._playing
 
     def toggle_play(self) -> None:
-        if self._soft is not None:
-            if self._soft.is_playing():
-                self._soft.pause()
-            else:
-                self._soft.play()
-            return
         if self._player.source().isEmpty():
+            return
+        if self._seek_target is not None:  # pause pressed while a seek is still decoding
+            self._end_seek()
+            self._on_state(self._player.playbackState())
             return
         if self._playing:
             self._player.pause()
@@ -207,16 +218,39 @@ class VideoSurface(QWidget):
     def set_loop(self, on: bool) -> None:
         """Play the clip again from the start whenever it reaches the end (no `ended` signal then)."""
         self._loop = bool(on)
-        if self._soft is not None:
-            self._soft.set_loop(on)
         loops = self._QMediaPlayer.Loops
         self._player.setLoops(loops.Infinite if on else loops.Once)
 
     def seek_to(self, ms: int) -> None:
-        if self._soft is not None:
-            self._soft.seek(geo.clamp_position(ms, self._soft.duration()))
+        target = geo.clamp_position(ms, self._player.duration())
+        if self._playing:
+            if self._seek_target is None:
+                self._seek_sink = self._player.videoSink()
+                self._seek_sink.videoFrameChanged.connect(self._on_seek_frame)
+            self._seek_target = target * 1000
+            self._seek_timer.start()
+            self._player.pause()
+        self._player.setPosition(target)
+
+    def _end_seek(self) -> None:
+        self._seek_timer.stop()
+        self._seek_target = None
+        if self._seek_sink is not None:
+            self._seek_sink.videoFrameChanged.disconnect(self._on_seek_frame)
+            self._seek_sink = None
+
+    def _on_seek_frame(self, frame) -> None:
+        if self._seek_target is None or not frame.isValid():
             return
-        self._player.setPosition(geo.clamp_position(ms, self._player.duration()))
+        start = frame.startTime()
+        if start < 0 or abs(start - self._seek_target) <= SEEK_TOLERANCE_US:
+            self._resume_after_seek()
+
+    def _resume_after_seek(self) -> None:
+        if self._seek_target is None:
+            return
+        self._end_seek()
+        self._player.play()
 
     def seek_by(self, delta_ms: int) -> None:
         self.seek_to(self.position() + delta_ms)
@@ -230,14 +264,12 @@ class VideoSurface(QWidget):
         return (seconds if seconds in (5, 10) else geo.SEEK_STEP_MS // 1000) * 1000
 
     def duration(self) -> int:
-        return self._soft.duration() if self._soft is not None else self._player.duration()
+        return self._player.duration()
 
     def position(self) -> int:
-        return self._soft.position() if self._soft is not None else self._player.position()
+        return self._player.position()
 
     def set_muted(self, muted: bool) -> None:
-        if self._soft is not None:
-            self._soft.set_muted(muted)
         self._audio.setMuted(muted)
 
     def is_muted(self) -> bool:
@@ -247,8 +279,6 @@ class VideoSurface(QWidget):
         """`level` is the slider position (0-1); loudness is perceived roughly quadratically, so square it."""
         level = min(1.0, max(0.0, level))
         self._audio.setVolume(level * level)
-        if self._soft is not None:
-            self._soft.set_volume(level * level)
 
     def set_zone_start(self, start: int) -> None:
         """Left px covered by the Info card; the previous / next click zones count from there."""
@@ -261,8 +291,6 @@ class VideoSurface(QWidget):
 
     def set_gpu(self, enabled: bool) -> None:
         self._gpu_wanted = enabled
-        if self._soft is not None:
-            return  # the software player paints on the CPU path whatever the window asks for
         if self._widget is None or enabled == self._gpu_active:
             return
         self._gpu_active = enabled
@@ -285,7 +313,6 @@ class VideoSurface(QWidget):
             self._widget.setGeometry(stage)
         self._badge.move(stage.center().x() - _PlayBadge.SIZE // 2, stage.center().y() - _PlayBadge.SIZE // 2)
         self._badge.raise_()
-        self._push_target()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -294,9 +321,6 @@ class VideoSurface(QWidget):
     def _update_badge(self) -> None:
         # Not while a clip is still loading: switching clips stops the player for a moment, and the
         # bright play button would flash up between the two.
-        if self._soft is not None:
-            self._badge.setVisible(False)  # the software player's pause badge is painted by paintEvent
-            return
         status = self._QMediaPlayer.MediaStatus
         loaded = self._player.mediaStatus() in (
             status.LoadedMedia,
@@ -309,116 +333,59 @@ class VideoSurface(QWidget):
 
     # // player signals
 
+    def _watch(self, on: bool) -> None:
+        if self._widget is None or on == self._watching:
+            return
+        self._watching = on
+        signal = self._widget.videoSink().videoFrameChanged
+        if on:
+            signal.connect(self._note_picture)
+        else:
+            signal.disconnect(self._note_picture)
+
+    def _note_picture(self, frame) -> None:
+        if frame.isValid():
+            self._got_picture = True
+            self._av1_timer.stop()
+            self._watch(False)
+
+    def _fail_av1(self) -> None:
+        self._av1_timer.stop()
+        if self._path is None or not is_av1(self._path):
+            return
+        self._got_picture = True  # report once
+        self._player.stop()
+        self.failed.emit(AV1_GPU_MESSAGE)
+
     def _on_frame(self, frame) -> None:
-        if isinstance(frame, QImage) or frame.isValid():  # QtMultimedia also sends empty frames (new clip, stop)
-            self._got_frame = True
+        self._note_picture(frame)
         self._frame = frame
         self._frame_serial += 1
         self.update()
 
-    def _note_frame(self, frame) -> None:
-        if frame.isValid():
-            self._got_frame = True  # the video widget (GPU path) has a picture
-
     def _on_state(self, state) -> None:
-        if self._soft is not None:
-            return  # QtMultimedia is stopped; the software player reports its own state
+        if self._seek_target is not None:
+            return  # the short pause of a seek is not shown in the UI
         playing = state == self._QMediaPlayer.PlaybackState.PlayingState
         if playing != self._playing:
             self._playing = playing
             self.playing_changed.emit(playing)
+        if playing and not self._got_picture:
+            self._av1_timer.start()
+        elif not playing:
+            self._av1_timer.stop()
         self._update_badge()
 
     def _on_status(self, status) -> None:
-        if self._soft is not None:
-            return
         self._update_badge()
         if status == self._QMediaPlayer.MediaStatus.EndOfMedia:
             self.ended.emit()
 
     def _on_error(self, _error, message: str) -> None:
-        if self._soft is not None:
-            return
         _dbg(f"QtMultimedia error: {message!r}")
-        if self._start_software(True):  # QtMultimedia cannot decode it (typically AV1 without a GPU for it)
+        if not self._got_picture and self._path is not None and is_av1(self._path):
+            self._fail_av1()
             return
-        self.failed.emit(message or "Unsupported video")
-
-    # // software (CPU) playback through PyAV
-
-    def _check_stalled(self) -> None:
-        """QtMultimedia sometimes reports no error for an AV1 clip it cannot decode: it just shows nothing."""
-        if self._soft is not None or self._got_frame or self._path is None:
-            return
-        from . import swplayer
-
-        codec = swplayer.video_codec_name(self._path) if swplayer.available() else ""
-        _dbg(f"no picture after {SOFTWARE_AFTER_MS} ms: codec={codec!r}, state={self._player.playbackState()}")
-        if codec:  # any codec: QtMultimedia has none of them without the right decoder (AV1, HEVC, ...)
-            self._start_software(True)
-
-    def _start_software(self, autoplay: bool) -> bool:
-        """Play the current clip with PyAV on the CPU. False when that is not possible (no PyAV, or tried already)."""
-        if self._soft is not None or self._tried_soft or self._path is None:
-            return False
-        try:
-            from . import swplayer
-        except ImportError:
-            return False
-        if not swplayer.available():
-            return False
-        self._tried_soft = True
-        _dbg("switching to the software (PyAV) player")
-        self._watch.stop()
-        soft = swplayer.SoftwarePlayer(self)
-        soft.frame_ready.connect(self._on_frame)
-        soft.position_changed.connect(self.position_changed)
-        soft.duration_changed.connect(self.duration_changed)
-        soft.playing_changed.connect(self._soft_playing)
-        soft.ended.connect(self.ended)
-        soft.failed.connect(self._soft_failed)
-        self._soft = soft  # from here on QtMultimedia's own signals are ignored
-        self._player.stop()
-        self._player.setSource(QUrl())
-        if self._widget is not None:
-            self._widget.hide()
-        self._gpu_active = False
-        self._badge.hide()
-        soft.set_loop(self._loop)
-        soft.set_volume(self._audio.volume())
-        soft.set_muted(self._audio.isMuted())
-        self._frame = None
-        self._push_target()
-        soft.open(self._path, autoplay)
-        self.update()
-        return True
-
-    def _leave_software(self) -> None:
-        soft, self._soft = self._soft, None
-        if soft is None:
-            return
-        soft.close()
-        soft.deleteLater()
-        if self._playing:
-            self._playing = False
-            self.playing_changed.emit(False)
-        if self._widget is not None:  # give the clip back to the GPU path the window asked for
-            self._gpu_active = not self._gpu_wanted
-            self.set_gpu(self._gpu_wanted)
-
-    def _push_target(self) -> None:
-        if self._soft is not None:
-            stage = self._stage()
-            ratio = self.devicePixelRatioF()
-            self._soft.set_target(round(stage.width() * ratio), round(stage.height() * ratio))
-
-    def _soft_playing(self, playing: bool) -> None:
-        if playing != self._playing:
-            self._playing = playing
-            self.playing_changed.emit(playing)
-        self.update()
-
-    def _soft_failed(self, message: str) -> None:
         self.failed.emit(message or "Unsupported video")
 
     # // painting
@@ -451,10 +418,7 @@ class VideoSurface(QWidget):
         while playing. The result is kept, so repaints of the same frame (pause, overlays) cost nothing."""
         if self._frame is None:
             return None
-        if isinstance(self._frame, QImage):  # from the software player, already scaled by swscale
-            if self._frame.isNull():
-                return None
-        elif not self._frame.isValid():
+        if not self._frame.isValid():
             return None
         ratio = self.devicePixelRatioF()
         key = (self._frame_serial, round(stage.width() * ratio), round(stage.height() * ratio), ratio)
@@ -539,6 +503,11 @@ class SeekSlider(QWidget):
         self._duration = 0
         self._position = 0
         self._dragging = False
+        self._pending: int | None = None
+        self._throttle = QTimer(self)
+        self._throttle.setSingleShot(True)
+        self._throttle.setInterval(SEEK_THROTTLE_MS)
+        self._throttle.timeout.connect(self._flush_seek)
 
     PAD = 8
 
@@ -555,7 +524,15 @@ class SeekSlider(QWidget):
         ms = geo.position_at(x, self.PAD, self.width() - 2 * self.PAD, self._duration)
         self._position = ms
         self.update()
-        self.seek_requested.emit(ms)
+        self._pending = ms
+        if not self._throttle.isActive():
+            self._flush_seek()
+
+    def _flush_seek(self) -> None:
+        if self._pending is not None:
+            ms, self._pending = self._pending, None
+            self.seek_requested.emit(ms)
+            self._throttle.start()
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self._duration > 0:
@@ -575,6 +552,7 @@ class SeekSlider(QWidget):
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self._dragging:
             self._dragging = False
+            self._flush_seek()
             event.accept()
             return
         super().mouseReleaseEvent(event)

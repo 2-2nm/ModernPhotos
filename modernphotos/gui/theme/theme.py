@@ -340,7 +340,7 @@ QLineEdit#Search:focus {{ background: {float_bg}; border: 1px solid {p.text_mute
 QWidget#SettingsBody, QScrollArea#SettingsScroll {{ background: transparent; border: none; }}
 QScrollArea#SettingsScroll > QWidget > QWidget {{ background: transparent; }}
 QLabel#SettingsPageTitle {{ font-size: 20pt; font-weight: 600; color: {p.text}; }}
-QLabel#SectionTitle {{ font-size: 10.5pt; font-weight: 600; color: {p.text}; }}
+QLabel#SectionTitle {{ font-size: 12pt; font-weight: 600; color: {p.text}; }}
 QFrame#SettingCard {{ background: {p.card}; border: 1px solid {p.card_stroke}; border-radius: 4px; }}
 QFrame#SettingCard:hover {{ background: {p.card_hover}; }}
 QFrame#SettingDivider {{ background: {p.stroke}; border: none; }}
@@ -348,10 +348,10 @@ QSlider#SettingSlider::groove:horizontal {{ height: 4px; border-radius: 2px; bac
 QSlider#SettingSlider::sub-page:horizontal {{ background: {p.accent}; border-radius: 2px; }}
 QSlider#SettingSlider::handle:horizontal {{ width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; background: {p.accent}; }}
 QSlider#SettingSlider::handle:horizontal:hover {{ width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; }}
-QLabel#CardTitle {{ color: {p.text}; font-size: 10pt; background: transparent; border: none; }}
-QLabel#CardDesc {{ color: {p.text_dim}; font-size: 8.5pt; background: transparent; border: none; }}
-QLabel#CardValue {{ color: {p.text}; font-size: 9.5pt; background: transparent; border: none; }}
-QLabel#CardState {{ color: {p.text}; font-size: 9.5pt; background: transparent; border: none; }}
+QLabel#CardTitle {{ color: {p.text}; font-size: 11pt; background: transparent; border: none; }}
+QLabel#CardDesc {{ color: {p.text_dim}; font-size: 10pt; background: transparent; border: none; }}
+QLabel#CardValue {{ color: {p.text}; font-size: 10.5pt; background: transparent; border: none; }}
+QLabel#CardState {{ color: {p.text}; font-size: 10.5pt; background: transparent; border: none; }}
 QPushButton#Dropdown {{
     background: {p.control}; border: 1px solid {p.stroke}; border-radius: 4px; color: {p.text};
     padding: 4px 30px 4px 12px; text-align: left; min-height: 20px;

@@ -30,7 +30,7 @@ from .resize_dialog import resize_image
 from .overlays import ActionsPill, ChromeFader, CounterPill, NavButton, TitlePill, ToolsPill, WindowControls, ZoomPill
 from .video import BAR_HEIGHT as VIDEO_BAR_HEIGHT
 from .video import BAR_MAX_WIDTH as VIDEO_BAR_MAX_WIDTH
-from .video import VideoBar, VideoSurface
+from .video import AV1_CPU_MESSAGE, AV1_GPU_MESSAGE, VideoBar, VideoSurface
 from .style import (
     BOTTOM_HEIGHT,
     CAPTION,
@@ -986,6 +986,9 @@ class ViewerWindow(QWidget):
             return
         self._message.setText(f"This video can't be played.\n{reason}")
         self._message.show()
+        if reason in (AV1_CPU_MESSAGE, AV1_GPU_MESSAGE):
+            # Deferred: the dialog is modal and this can be called while the clip is still loading
+            QTimer.singleShot(0, lambda: warn(self, "AV1 video", reason))
 
     def _release_video_file(self) -> bool:
         """Close the clip so the file can be renamed / deleted. True when a video was open."""

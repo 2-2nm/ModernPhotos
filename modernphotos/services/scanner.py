@@ -174,7 +174,7 @@ def describe_media(path: Path, known: MediaItem | None = None) -> MediaItem | No
         if is_video_path(path):
             width, height, taken_at, duration, label = read_video_facts(path)
             if width <= 0 or height <= 0:
-                return None  # unreadable, or PyAV is not installed
+                return None  # unreadable or empty file
             return MediaItem(
                 path,
                 path.name,

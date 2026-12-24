@@ -81,7 +81,7 @@ class SettingsTests(unittest.TestCase):
         page = SettingsPage()
         self.assertEqual(
             page.category_keys(),
-            ["personalization", "general", "photos", "video", "files", "storage", "about"],
+            ["personalization", "general", "photos", "video", "files", "storage", "about", "faq"],
         )
         self.assertEqual(page.current_category(), "personalization")
         self.assertTrue(page._nav_items["personalization"].isChecked())

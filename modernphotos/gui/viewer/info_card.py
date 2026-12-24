@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...formatting import human_size
+from ...npi import winshell
 from ...services.scanner import MediaItem
 from . import geometry as geo
 from .loader import ViewData
@@ -210,15 +211,19 @@ class InfoCard(QWidget):
         details.setHorizontalSpacing(12)
         details.setVerticalSpacing(14)
         self._values: dict[str, QLabel] = {}
-        for index, key in enumerate(("Dimensions", "File size", "Resolution", "Bit depth", "Source")):
+        self._frame_rate_caption: QLabel | None = None
+        for index, key in enumerate(("Dimensions", "File size", "Resolution", "Bit depth", "Source", "Frame rate")):
             cell = QVBoxLayout()
             cell.setSpacing(2)
-            cell.addWidget(_label(key, "caption"))
+            caption = _label(key, "caption")
+            cell.addWidget(caption)
+            if key == "Frame rate":
+                self._frame_rate_caption = caption
             value = _label("-", "value", wrap=True)
             cell.addWidget(value)
             self._values[key] = value
             row, column = divmod(index, 2)
-            details.addLayout(cell, row, column, 1, 2 if key == "Source" else 1)
+            details.addLayout(cell, row, column)
         body.addLayout(details)
         body.addSpacing(14)
 
@@ -280,6 +285,11 @@ class InfoCard(QWidget):
         self._values["Bit depth"].setText(data.depth if data else "-")
         self._values["Source"].setText("NPI container" if item.is_npi else "This PC")
         self._path_label.setText(geo.breakable(self._path))
+        self._frame_rate_caption.setVisible(item.is_video)
+        self._values["Frame rate"].setVisible(item.is_video)
+        if item.is_video:
+            fps = winshell.video_frame_rate(self._path)
+            self._values["Frame rate"].setText(f"{round(fps, 2):g} fps" if fps > 0 else "-")
         self._clear_extra()
         if data is not None:
             for title, rows in data.sections:

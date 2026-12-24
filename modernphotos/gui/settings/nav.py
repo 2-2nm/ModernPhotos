@@ -24,6 +24,7 @@ class NavItem(QAbstractButton):
     def __init__(self, key: str, glyph: str, text: str, parent=None):
         super().__init__(parent)
         self.key = key
+        self.compact = False
         self._glyph = glyph
         self.setText(text)
         self.setCheckable(True)
@@ -45,8 +46,11 @@ class NavItem(QAbstractButton):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(fill)
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(0, 2, 0, -2), 6, 6)
-        icon_rect = QRectF(14, (self.height() - ICON_SIZE) / 2, ICON_SIZE, ICON_SIZE)
+        icon_x = (self.width() - ICON_SIZE) / 2 if self.compact else 14
+        icon_rect = QRectF(icon_x, (self.height() - ICON_SIZE) / 2, ICON_SIZE, ICON_SIZE)
         draw_icon(painter, self._glyph, icon_rect, QColor(p.icon), stroke=1.6)
+        if self.compact:
+            return
         painter.setPen(QColor(p.text))
         painter.setFont(self.font())
         text_rect = QRectF(44, 0, self.width() - 52, self.height())
@@ -85,6 +89,12 @@ class NavList(QWidget):
         self._layout.addWidget(item)
         self.items[key] = item
         return item
+
+    def set_compact(self, compact: bool) -> None:
+        for item in self.items.values():
+            item.compact = compact
+            item.setToolTip(item.text() if compact else "")
+            item.update()
 
     @property
     def current(self) -> str | None:

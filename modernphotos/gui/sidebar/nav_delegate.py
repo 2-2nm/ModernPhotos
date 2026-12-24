@@ -49,6 +49,20 @@ def tone(role: str) -> QColor:
     return QColor(getattr(theme.palette(), role))
 
 
+ITEM_POINT_SIZE = 11.0
+COUNT_POINT_SIZE = 10.0
+GROUP_POINT_SIZE = 9.0
+
+
+def sidebar_font(base: QFont, size: float, weight: QFont.Weight) -> QFont:
+    font = QFont(base)
+    font.setFamilies(theme.FONT_FAMILIES)
+    font.setPointSizeF(size)
+    font.setWeight(weight)
+    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    return font
+
+
 class NavDelegate(QStyledItemDelegate):
     def __init__(self, tree: "NavTree"):
         super().__init__(tree)
@@ -112,9 +126,7 @@ class NavDelegate(QStyledItemDelegate):
         centre = row.center().y()
 
         if kind == "group" and not compact:
-            font = QFont(painter.font())
-            font.setPointSizeF(max(8.5, font.pointSizeF() - 0.5))
-            font.setWeight(QFont.Weight.DemiBold)
+            font = sidebar_font(painter.font(), GROUP_POINT_SIZE, QFont.Weight.DemiBold)
             font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.6)
             painter.setFont(font)
             painter.setPen(muted)
@@ -150,9 +162,8 @@ class NavDelegate(QStyledItemDelegate):
                 stroke=2.0,
             )
 
-        font = QFont(painter.font())
-        font.setPointSizeF(font.pointSizeF() + 1.0)
-        font.setWeight(QFont.Weight.DemiBold if selected else QFont.Weight.Medium)
+        weight = QFont.Weight.Bold if selected else QFont.Weight.DemiBold
+        font = sidebar_font(painter.font(), ITEM_POINT_SIZE, weight)
         painter.setFont(font)
         right_limit = row.right() - 12
         count = self._tree.counts.get(kind) if kind in ("gallery", "photos", "videos", "favorites") else None
@@ -162,11 +173,11 @@ class NavDelegate(QStyledItemDelegate):
             right_limit = row.right() - (60 if index.data(PATH_ROLE) == "section:folders" else 36)
         if count is not None:
             count_font = QFont(font)
-            count_font.setPointSizeF(font.pointSizeF() - 0.5)
+            count_font.setPointSizeF(COUNT_POINT_SIZE)
             painter.setFont(count_font)
             text = f"{count:,}"
             count_width = painter.fontMetrics().horizontalAdvance(text)
-            painter.setPen(muted)
+            painter.setPen(foreground)
             painter.drawText(row.right() - 14 - count_width, self._baseline(painter, centre), text)
             right_limit = row.right() - 14 - count_width - 8
             painter.setFont(font)

@@ -109,6 +109,8 @@ class Sidebar(QWidget):
         self._expanded_width = DEFAULT_EXPANDED_WIDTH
         self._compact = False
         self._compact_visuals = False
+        self._narrow_window = False
+        self._auto_collapsed = False
         self._width_animation: FrameAnimation | None = None
         self.setFixedWidth(self._expanded_width)
 
@@ -256,6 +258,7 @@ class Sidebar(QWidget):
             self.width_changed.emit(clamped)
 
     def _apply_drag_width(self, raw_width: int) -> None:
+        self._auto_collapsed = False
         if self._width_animation is not None:
             self._width_animation.stop()
         # Allow dragging out of compact mode once stretched past 115 px, or collapsing
@@ -292,7 +295,18 @@ class Sidebar(QWidget):
         self._handle.setGeometry(self.width() - HANDLE_WIDTH, 0, HANDLE_WIDTH, self.height())
         self._handle.raise_()
 
+    def set_auto_compact(self, narrow: bool) -> None:
+        if narrow == self._narrow_window:
+            return
+        self._narrow_window = narrow
+        if narrow and not self._compact:
+            self.toggle_compact()
+            self._auto_collapsed = True
+        elif not narrow and self._auto_collapsed and self._compact:
+            self.toggle_compact()
+
     def toggle_compact(self) -> None:
+        self._auto_collapsed = False
         self._compact = not self._compact
         if self._compact:
             # Labels, chevrons and "+" disappear immediately; only the width animates.

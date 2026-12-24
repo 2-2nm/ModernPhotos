@@ -28,6 +28,7 @@ _PATHS = {
     "image-zoom": '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="1.6"/>'
     '<path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r="0.6"/>',
+    "help": '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 4"/><circle cx="12" cy="17.2" r="0.6"/>',
     "broom": '<path d="M14 4l6 6"/><path d="M13 5l-7 7 6 6 7-7"/><path d="M6 12l-3 7 7-3"/>',
     "storage": '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.66 3.58 3 8 3s8-1.34 8-3v-13"/>'
     '<path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
@@ -37,7 +38,9 @@ _PATHS = {
     '<path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
     "camera": '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/>'
     '<circle cx="12" cy="13" r="3.4"/>',
-    "video": '<rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="m16 10.5 5.2-3.1a.6.6 0 0 1 .8.5v8.2a.6.6 0 0 1-.8.5L16 13.5"/>',
+    "video": '<rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M10 9v6l5-3Z"/>',
+    "chip-bolt": '<rect x="5" y="5" width="14" height="14" rx="2.5"/>'
+    '<path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/><path d="m12.8 8-3 4.5h4.4l-3 4.5"/>',
     "play": '<path d="M7 4.5v15l13-7.5Z"/>',
     "pause": '<rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/>',
     "volume": '<path d="M11 5 6 9H3v6h3l5 4Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
@@ -99,7 +102,9 @@ _PATHS = {
     "size": '<path d="M4 20V4M20 20V4M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>',
     "arrow-up": '<path d="M12 19V5M5 12l7-7 7 7"/>',
     "arrow-down": '<path d="M12 5v14M19 12l-7 7-7-7"/>',
-    "box": '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    "sparkle": '<path d="M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8Z"/>'
+    '<path d="M18 3v4M16 5h4M18 17v4M16 19h4"/>',
+    "box": '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M13 3l5 5v2M13 3v5h5"/><rect x="13" y="15" width="8" height="6" rx="1.5"/><path d="M15 15v-1.5a2 2 0 0 1 4 0V15"/>',
     "square": '<rect x="4" y="4" width="16" height="16" rx="2"/>',
     "export": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
     "refresh": '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',

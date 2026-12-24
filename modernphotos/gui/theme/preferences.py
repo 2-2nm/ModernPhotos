@@ -5,6 +5,10 @@ from PySide6.QtCore import QObject, QSettings, Signal
 from ...config import APP_NAME
 
 DEFAULTS: dict[str, object] = {
+    "update_auto_check": True,
+    "update_last_check": 0,
+    "update_available": "",
+    "update_dismissed": "",
     "theme": "dark",  # dark | light | system
     "accent_mode": "system",  # system (Windows accent) | automatic (from the sidebar picture) | manual
     "accent_color": "#0078d4",

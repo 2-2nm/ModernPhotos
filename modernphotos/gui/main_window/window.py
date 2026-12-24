@@ -31,7 +31,7 @@ from ..gallery.scan_worker import ScanWorker
 from ..gallery.thumbnails import ThumbnailLoader
 from ..gallery.view import GalleryView
 from ..settings.page import SettingsPage
-from ..sidebar.metrics import DEFAULT_EXPANDED_WIDTH
+from ..sidebar.metrics import DEFAULT_EXPANDED_WIDTH, SIDEBAR_AUTO_COLLAPSE_WIDTH
 from ..sidebar.panel import Sidebar
 from ..theme import accent, theme
 from ..theme.preferences import prefs
@@ -607,6 +607,8 @@ class MainWindow(
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._track_normal_rect()
+        if hasattr(self, "_sidebar"):
+            self._sidebar.set_auto_compact(self.width() < SIDEBAR_AUTO_COLLAPSE_WIDTH)
 
     def moveEvent(self, event) -> None:
         super().moveEvent(event)

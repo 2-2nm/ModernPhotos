@@ -9,6 +9,7 @@ from ..services import migration
 from ..services.thumbcache import ThumbnailCache
 from .common.branding import app_icon, set_app_user_model_id
 from .common.hwdecode import configure as configure_hardware_decoding
+from .common.updates import update_controller
 from .common.winperf import apply as apply_timer_tweaks
 from .quick_open import QuickOpen, Receiver, hand_over, media_arguments
 from .theme.preferences import prefs
@@ -66,6 +67,7 @@ def run(argv: list[str]) -> int:
         window = MainWindow(cache, start_folder)
     with profiling.span("window.show()"):
         window.show()
+    update_controller().schedule_automatic()
     profiling.install_monitors(app)
     profiling.mark("entering event loop")
     return app.exec()
