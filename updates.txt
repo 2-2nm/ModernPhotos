@@ -3,30 +3,30 @@ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 -----------------------------
-Date   :
+Date   : 2026-12-25
 Version: 1.0.4.12.26 EXTENDED
 -----------------------------
 
-## Notes
+# Notes
 - it's the actual "release" version, the 0.1.xxx are beta versions
 
-## New feature
+# New feature
 - Auto update: the app checks for a new version once a day when it starts
 - FAQ page in Settings
 - the sidebar and the Settings category list collapse to icons when the
   window is small
 
-## Bug Fix/Improvement
+# Bug Fix/Improvement
 
-# Sidebar
+## Sidebar
 - better readability: bigger and bolder text in the same font as the title,
   and the item counts are now visible on top of a sidebar picture
 - fixed the "i" in Videos looking like a capital "I"
 
-# Icons
+## Icons
 - several icon changes
 
-# Other
+## Other
 - removed PyAV, saving up to 60 MB. AV1 videos now need a graphics
   processor that can decode AV1
 
@@ -37,13 +37,13 @@ Date   : 2026-12-23
 Version: 1.0.4.12.26 (Source only)
 ----------------------------------
 
-## Hint
+# Hint
 - something is waiting under the tree... 12/25
 
-## Notes
+# Notes
 - i'm not sure about this version, so i'm not gonna compile it yet
 
-## New feature
+# New feature
 - NPI2, the new .npi format: the name, size, metadata, thumbnail and image
   inside the file are now scrambled, so they can't be read in a text editor.
   This is obfuscation, not encryption. Old NPI1 files can still be opened
@@ -52,19 +52,19 @@ Version: 1.0.4.12.26 (Source only)
   EXIF date (on by default)
 - undo date change in the "..." menu to get the original date back
 
-## Bug Fix/Improvement
+# Bug Fix/Improvement
 
-# Gallery
+## Gallery
 - fixed Cancel overlapping the search box in select mode, the search box is
   now hidden when there is not enough space
 
-# Settings
+## Settings
 - fixed the stutter when a FAQ answer opens or closes
 - About: added "What's new", updated the descriptions, added SQLite, PyAV and
   PyInstaller to the third party list, and websites can now be clicked to open
   in your browser
 
-# Photo viewer
+## Photo viewer
 - fixed the "<" button when Info is open: the 20% hover area now starts
   after the Info panel, not at the left edge of the window
 
@@ -75,9 +75,9 @@ Date   : 2026-12-20
 Version: 0.1.306 (Source only)
 ------------------------------
 
-## Notes
+# Notes
 
-## New feature
+# New feature
 - Markup in the editor: 2 pens, highlighter, eraser, clear all. Pick size,
   color and shape (freehand, line, arrows). Each pen remembers its color
 - Resize image in the viewer's "..." menu: by pixels or percentage, quality,
@@ -90,25 +90,25 @@ Version: 0.1.306 (Source only)
 - Edit button now also available when you open a photo through the file
   manager (quick open)
 
-## Bug Fix/Improvement
+# Bug Fix/Improvement
 
-# Video viewer
+## Video viewer
 - you CAN'T double click on the left or right of a video to seek anymore
   (use Left / Right arrow keys)
 - one click on the left or right of a video now moves to the previous / next
   item right away
 
-# Editor
+## Editor
 - tab names are shown when the viewer is maximized or fullscreen
 - tab icons, undo and redo now look like Windows Photos
 - double click on the photo or click 'actual size' again to go back to fit
 - fixed Crop adding 1 pixel when zooming out (1920x1200 became 1921x1201)
 - fixed the flicker after you release a markup stroke
 
-# Icons / Cursor
+## Icons / Cursor
 - the "..." menu in the viewer now has icons
 
-# Other
+## Other
 - fixed text turning dark when a dropdown is opened (also in Settings)
 - viewer is dimmed while the Resize window is open
 
@@ -119,16 +119,16 @@ Date   : 2026-12-14
 Version: 0.1.286
 --------------------
 
-## Notes
+# Notes
 - I'm busy playing GTA VI, that's why I just make a small changes
 
-## New feature
+# New feature
 - similar photo finder
 - 8 digit random numbers in .npi 
 
-## Bug Fix/Improvement
+# Bug Fix/Improvement
 
-# Photo viewer
+## Photo viewer
 - improving the performance in the viewer, it'll run faster when you open
   photo/video through the file manager
 - fixing how sort in the viewer can be matched with the file manager
@@ -141,9 +141,9 @@ Date   : 2026-11-25
 Version: 0.1.276   
 --------------------
 
-## Bug Fix/Improvement
+# Bug Fix/Improvement
 
-# Video viewer
+## Video viewer
 - Fixed jagged edges when watching video in fullscreen. Frames are now scaled
   to the exact on-screen size with smooth (area-weighted) scaling and drawn
   1:1, instead of being stretched with nearest-neighbour sampling.
