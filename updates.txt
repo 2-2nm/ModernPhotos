@@ -1,11 +1,39 @@
-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-#                     | Modern Photos - Updates |                           #
-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+──────────────────────────────────────────────────────────────────────────────
+                 M O D E R N   P H O T O S  ·  U P D A T E S
+                        github.com/2-2nm/ModernPhotos
+──────────────────────────────────────────────────────────────────────────────
 
------------------------------
+──┤ MODERN PHOTOS ├───────────────────────────────────────────────────────────
+Date   :
+Version: 1.1.7.01.27
+──────────────────────────────────────────────────────────────────────────────
+
+# Notes
+- 
+
+# New feature
+- bringing back Legacy UI/UX skin (identical to windows photos)
+
+# Bug Fix/Improvement
+
+## Main window (major bug)
+- fixed minimize sometimes making the window vanish without animation,
+  and the maximize button or taskbar icon getting out of sync
+  (only happens when auto hide taskbar is on)
+
+## Icons
+- bunch of icon changes across settings tab, main window, sidebar and
+  right click on thumbnail
+
+## Others
+- several small bug fixes
+
+───────────────────────────────── ·  ·  · ────────────────────────────────────
+
+──┤ MODERN PHOTOS ├───────────────────────────────────────────────────────────
 Date   : 2026-12-25
 Version: 1.0.4.12.26 EXTENDED
------------------------------
+──────────────────────────────────────────────────────────────────────────────
 
 # Notes
 - it's the actual "release" version, the 0.1.xxx are beta versions
@@ -30,12 +58,12 @@ Version: 1.0.4.12.26 EXTENDED
 - removed PyAV, saving up to 60 MB. AV1 videos now need a graphics
   processor that can decode AV1
 
-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+───────────────────────────────── ·  ·  · ────────────────────────────────────
 
-----------------------------------
+──┤ MODERN PHOTOS ├───────────────────────────────────────────────────────────
 Date   : 2026-12-23
 Version: 1.0.4.12.26 (Source only)
-----------------------------------
+──────────────────────────────────────────────────────────────────────────────
 
 # Hint
 - something is waiting under the tree... 12/25
@@ -68,12 +96,12 @@ Version: 1.0.4.12.26 (Source only)
 - fixed the "<" button when Info is open: the 20% hover area now starts
   after the Info panel, not at the left edge of the window
 
-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+───────────────────────────────── ·  ·  · ────────────────────────────────────
 
-------------------------------
+──┤ MODERN PHOTOS ├───────────────────────────────────────────────────────────
 Date   : 2026-12-20
 Version: 0.1.306 (Source only)
-------------------------------
+──────────────────────────────────────────────────────────────────────────────
 
 # Notes
 
@@ -112,12 +140,12 @@ Version: 0.1.306 (Source only)
 - fixed text turning dark when a dropdown is opened (also in Settings)
 - viewer is dimmed while the Resize window is open
 
-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+───────────────────────────────── ·  ·  · ────────────────────────────────────
 
---------------------
+──┤ MODERN PHOTOS ├───────────────────────────────────────────────────────────
 Date   : 2026-12-14
 Version: 0.1.286
---------------------
+──────────────────────────────────────────────────────────────────────────────
 
 # Notes
 - I'm busy playing GTA VI, that's why I just make a small changes
@@ -134,12 +162,12 @@ Version: 0.1.286
 - fixing how sort in the viewer can be matched with the file manager
   (only if you open photo/video through file manager)
 
-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+───────────────────────────────── ·  ·  · ────────────────────────────────────
 
---------------------
+──┤ MODERN PHOTOS ├───────────────────────────────────────────────────────────
 Date   : 2026-11-25
 Version: 0.1.276   
---------------------
+──────────────────────────────────────────────────────────────────────────────
 
 # Bug Fix/Improvement
 
@@ -165,4 +193,4 @@ Version: 0.1.276
     NPI_AV1_SOFTWARE=1   always decode AV1 on the CPU
     NPI_VIDEO_DEBUG=1    print what the video player is doing to the console
 
-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+───────────────────────────────── ·  ·  · ────────────────────────────────────

@@ -33,6 +33,8 @@ from ..gallery.view import GalleryView
 from ..settings.page import SettingsPage
 from ..sidebar.metrics import DEFAULT_EXPANDED_WIDTH, SIDEBAR_AUTO_COLLAPSE_WIDTH
 from ..sidebar.panel import Sidebar
+from ..gallery.view import MARGIN_RIGHT
+from .. import skins
 from ..theme import accent, theme
 from ..theme.preferences import prefs
 from .albums import AlbumsMixin
@@ -44,6 +46,8 @@ from .library import LibraryMixin
 from .scanning import ScanningMixin
 from .similar import SimilarMixin
 from .toolbar import ToolbarMixin
+from .skin_layout import ContentPanel
+from ..backdrop.sheet import paint_sheet
 from .top_bar import PILL_HEIGHT, TopBar
 from .viewing import ViewingMixin
 
@@ -67,6 +71,7 @@ class MainWindow(
     def __init__(self, cache: ThumbnailCache, start_folder: Path | None = None):
         super().__init__()
         self._settings_mode = False
+        self.setObjectName("GalleryWindow")
         if backdrop_system.translucent_supported():
             # Must be set before the native window exists. The window root paints everything opaque unless the
             # background is Acrylic, so this changes nothing visible; it lets Acrylic switch on without a restart.
@@ -140,19 +145,32 @@ class MainWindow(
         self._model.library_changed.connect(self._update_library_views)
 
         self._build_actions()
-        title_pill = self._build_title_pill()
+        title_pill = self._title_pill = self._build_title_pill()
         self._toolbar_pill = self._build_toolbar()
         self._top_bar = top_bar = TopBar(self._search, self, title_pill, self._toolbar_pill)
 
+        top_bar.add_folder_button.clicked.connect(self._add_folder)
+        top_bar.settings_button.clicked.connect(self.show_settings)
+
         root = BackdropRoot()
-        outer = QHBoxLayout(root)
+        outer = QVBoxLayout(root)
+        self._outer_layout = outer
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        outer.addWidget(self._sidebar)
-        column = QVBoxLayout()
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(self._sidebar)
+        panel = ContentPanel()
+        self._panel = panel
+        column = QVBoxLayout(panel)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addWidget(top_bar)
+        self._column_layout = column
+        self._header = QWidget()  # NPI skin: title and toolbar above the photos
+        self._header_layout = QHBoxLayout(self._header)
+        self._header_layout.setContentsMargins(24, 30, MARGIN_RIGHT - 5, 0)  # "..." ends where the thumbnails do
+        column.addWidget(self._header)
         self._gallery_page = self._build_content()
         self._settings_page = SettingsPage()
         self._settings_page.set_center_reference(self._sidebar)  # category list is centred on the sidebar
@@ -166,9 +184,12 @@ class MainWindow(
         self._stack = QStackedWidget()
         self._stack.addWidget(self._gallery_page)
         self._stack.addWidget(self._settings_page)
-        self._transition = PageTransition(self._stack, background=backdrop().paint)
+        self._transition = PageTransition(self._stack, background=paint_sheet)
         column.addWidget(self._stack, 1)
-        outer.addLayout(column, 1)
+        body.addWidget(panel, 1)
+        outer.addLayout(body, 1)
+        self._skin = None
+        self._apply_skin()
         self.setCentralWidget(root)
         backdrop().changed.connect(self._view.viewport().update)
 
@@ -289,7 +310,27 @@ class MainWindow(
     def _sync_title_margins(self) -> None:
         # The 5px left margin assumes the 36px icon holder; without it the text hugs the pill edge.
         left = 5 if self._title_holder.isVisibleTo(self._title_holder.parentWidget()) else 24
-        self._title_layout.setContentsMargins(left, 0, 24, 0)
+        left, top = skins.current().title_margins(left)
+        self._title_layout.setContentsMargins(left, top, 24, 0)
+
+    # skin
+
+    def _apply_skin(self) -> None:
+        skin = skins.current()
+        if self._skin is not None:
+            self._skin.detach(self)
+        self._skin = skin
+        self._top_bar.apply_skin()
+        skin.attach(self)
+        self._toolbar_pill.setVisible(not self._settings_mode)
+        self._top_bar.show()
+        self._title_pill.setFixedHeight(skin.title_height)
+        self._toolbar_pill.setFixedHeight(skin.toolbar_height)
+        self._toolbar_settings_button.setVisible(skin.show_toolbar_settings)
+        self._sync_title_margins()
+        self._sidebar.apply_skin()
+        self._view.apply_skin()
+        self._panel.update()
 
     # settings page
 
@@ -324,7 +365,10 @@ class MainWindow(
         return self.centralWidget().size()
 
     def _on_preference_changed(self, key: str) -> None:
-        if key == "theme":
+        if key == "skin":
+            theme.apply_theme(QApplication.instance())
+            self._apply_skin()
+        elif key == "theme":
             theme.apply_theme(QApplication.instance(), prefs().get("theme"))
         elif key in accent.APPLY_KEYS or (key in accent.SIDEBAR_KEYS and accent.current_mode() == accent.MODE_AUTOMATIC):
             theme.apply_theme(QApplication.instance())
@@ -430,7 +474,7 @@ class MainWindow(
     def _update_header(self) -> None:
         if self._settings_mode:
             self._title_holder.show()
-            self._title_icon.setPixmap(themed_pixmap("settings", "icon", 18))
+            self._title_icon.setPixmap(themed_pixmap("settings", "icon", 26))
             self._title.setText("Settings")
             # No subtitle under it, so centre the title instead of leaving it bottom-aligned (it sat too low).
             self._title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -441,7 +485,7 @@ class MainWindow(
         self._subtitle.show()
         scope = self._model.scope()
         if scope.kind == "photos":
-            scope_title, icon_name = "Photos", "camera"
+            scope_title, icon_name = "Photos", "photo"
         elif scope.kind == "videos":
             scope_title, icon_name = "Videos", "video"
         elif scope.kind == "favorites":
@@ -471,7 +515,7 @@ class MainWindow(
             subtitle = scope_title
         else:
             self._title_holder.show()
-            self._title_icon.setPixmap(themed_pixmap(icon_name, "icon", 18))
+            self._title_icon.setPixmap(themed_pixmap(icon_name, "icon", 26))
             self._title.setText(scope_title)
             if self._scanning:
                 subtitle = f"Loading... {total} found" if total else "Loading..."
@@ -534,6 +578,9 @@ class MainWindow(
         return [self._model.item_at(row) for row in self._view.selected_rows()]
 
     def _active_items(self) -> list:
+        hovered = self._view.hovered_row()
+        if hovered is not None and hovered not in self._view.selected_rows():
+            return [self._model.item_at(hovered)]  # the thumbnail under the mouse wins
         selected = self._selected_items()
         if selected:
             return selected
@@ -543,6 +590,9 @@ class MainWindow(
         return []
 
     def _active_row(self) -> int | None:
+        hovered = self._view.hovered_row()
+        if hovered is not None:
+            return hovered
         selected = self._view.selected_rows()
         if selected:
             return selected[0]

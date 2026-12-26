@@ -10,6 +10,7 @@ DEFAULTS: dict[str, object] = {
     "update_available": "",
     "update_dismissed": "",
     "theme": "dark",  # dark | light | system
+    "skin": "modern",  # modern | legacy: the layout of the main window
     "accent_mode": "system",  # system (Windows accent) | automatic (from the sidebar picture) | manual
     "accent_color": "#0078d4",
     "accent_recent": "",

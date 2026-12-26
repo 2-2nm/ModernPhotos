@@ -1363,7 +1363,7 @@ class ViewerWindow(QWidget):
         menu.addAction(icon("copy-path"), "Copy file path", self._copy_path)
         menu.addAction(icon("folder-search"), "Show in folder", self._reveal)
         if self._hooks.set_sidebar_background is not None:
-            menu.addAction(icon("set-as"), "Set as sidebar background", self._set_sidebar_background).setEnabled(not video)
+            menu.addAction(icon("sidebar-picture"), "Set as sidebar background", self._set_sidebar_background).setEnabled(not video)
         anchor = self._tools.button("more")
         origin = anchor.mapToGlobal(QPoint(anchor.width() - menu.sizeHint().width(), anchor.height() + 10))
         self._menu_open = True

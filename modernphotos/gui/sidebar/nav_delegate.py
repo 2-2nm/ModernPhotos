@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QStyle, QStyleOptionViewItem, QStyledItemDelegate
 
 from ..common.icons import draw_icon
 from ..theme import theme
+from .. import skins
 from .metrics import (
     CHEVRON_GAP,
     COUNT_ROLE,
@@ -17,7 +18,6 @@ from .metrics import (
     NAV_ICON_X,
     PATH_ROLE,
     ROW_HEIGHT,
-    ROW_RADIUS,
     SEPARATOR_HEIGHT,
 )
 
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 ICON_NAMES = {
     "gallery": "gallery",
-    "photos": "camera",
+    "photos": "photo",
     "videos": "video",
     "favorites": "heart",
     "group": "computer",
@@ -114,15 +114,15 @@ class NavDelegate(QStyledItemDelegate):
         if hovered and not selected and kind != "group":
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(tone("sidebar_hover"))
-            painter.drawRoundedRect(QRectF(row), ROW_RADIUS, ROW_RADIUS)
+            painter.drawRoundedRect(QRectF(row), skins.metrics().row_radius, skins.metrics().row_radius)
         self._paint_content(painter, option, index, row, kind, selected)
         painter.restore()
 
     def _paint_content(self, painter: QPainter, option, index, row: QRect, kind: str, selected: bool) -> None:
         compact = self._tree.compact
         left = option.rect.left()
-        foreground = tone("nav_active_fg") if selected else tone("text")
-        muted = tone("nav_active_fg") if selected else tone("text_muted")
+        foreground = tone("nav_active_fg") if selected and skins.current().nav_accent_text else tone("text")
+        muted = tone("nav_active_fg") if selected and skins.current().nav_accent_text else tone("text_muted")
         centre = row.center().y()
 
         if kind == "group" and not compact:
@@ -221,4 +221,4 @@ class NavDelegate(QStyledItemDelegate):
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(tone("sidebar_hover"))
                 painter.drawRoundedRect(QRectF(row.right() - 59, centre - 12, 24, 24), 8, 8)
-            draw_icon(painter, "folder-plus", QRectF(row.right() - 55, centre - 8, 16, 16), tone("text"), stroke=1.7)
+            draw_icon(painter, "add-folder", QRectF(row.right() - 55, centre - 8, 16, 16), tone("text"), stroke=1.7)

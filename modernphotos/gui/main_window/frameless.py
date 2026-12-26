@@ -6,10 +6,10 @@ from PySide6.QtCore import QEvent, QPoint, QTimer, Qt
 from PySide6.QtWidgets import QLabel, QMainWindow, QWidget
 
 from ..backdrop import backdrop
+from ..common.bottom_strip import attach_bottom_strip, repaint_bottom_strip
 from ..common.branding import style_title_bar
 from ..theme import theme
-from ..viewer.frame import refresh_corner_region, round_corners
-from .top_bar import TOP_BAR_HEIGHT
+from ..viewer.frame import keep_off_fullscreen, refresh_corner_region, round_corners
 
 
 GRIP = 6
@@ -150,11 +150,13 @@ class FramelessMixin:
             self._frame_applied = True
             ctypes.windll.user32.SetWindowPos(int(self.winId()), 0, 0, 0, 0, 0, SWP_FLAGS)
             round_corners(self)
+            attach_bottom_strip(self)
 
     def nativeEvent(self, event_type, message):
         if not IS_WINDOWS or bytes(event_type) != b"windows_generic_MSG":
             return super().nativeEvent(event_type, message)
         msg = wintypes.MSG.from_address(int(message))
+        repaint_bottom_strip(self, msg.message)
         if msg.message == WM_NCCALCSIZE and msg.wParam:
             # Client area = whole window: no native title bar, native frame behaviour kept.
             # IsZoomed is the live state. Qt's isMaximized() lags behind while Windows restores a
@@ -166,6 +168,7 @@ class FramelessMixin:
                 rect.top += frame_y
                 rect.right -= frame_x
                 rect.bottom -= frame_y
+                keep_off_fullscreen(msg.hWnd, rect)
             return True, 0
         if msg.message == WM_NCHITTEST:
             return True, self._hit_test(msg)
@@ -235,7 +238,7 @@ class FramelessMixin:
                 return HTBOTTOM
         client_pt = wintypes.POINT(screen_x, screen_y)
         user32.ScreenToClient(msg.hWnd, ctypes.byref(client_pt))
-        if 0 <= client_pt.y < round(TOP_BAR_HEIGHT * ratio):
+        if 0 <= client_pt.y < round(self._top_bar.height() * ratio):
             child = self.childAt(QPoint(round(client_pt.x / ratio), round(client_pt.y / ratio)))
             if self._is_drag_region(child):
                 return HTCAPTION

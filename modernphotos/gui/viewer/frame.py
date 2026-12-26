@@ -13,10 +13,15 @@ from ctypes import wintypes
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QWidget
 
+from ..common.bottom_strip import attach_bottom_strip, repaint_bottom_strip
+
 IS_WINDOWS = sys.platform == "win32"
 GRIP = 6
 
 WM_NCCALCSIZE = 0x0083
+GWL_STYLE = -16
+WS_CAPTION = 0x00C00000
+MONITOR_DEFAULTTONEAREST = 2
 WM_NCHITTEST = 0x0084
 HTCLIENT, HTCAPTION = 1, 2
 HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT = 10, 11, 12, 13, 14
@@ -124,10 +129,33 @@ def refresh_corner_region(window: QWidget) -> None:
         pass
 
 
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+def keep_off_fullscreen(hwnd, rect: wintypes.RECT) -> None:
+    """Leaves 1 px at the bottom of a maximized client area that would cover the whole monitor (auto-hide
+    taskbar). Qt takes such a window for full screen, and minimize / restore then break.
+    Real full screen has no WS_CAPTION and is left alone."""
+    user32 = ctypes.windll.user32
+    if user32.GetWindowLongW(wintypes.HWND(hwnd), GWL_STYLE) & WS_CAPTION != WS_CAPTION:
+        return
+    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    user32.MonitorFromWindow.restype = ctypes.c_void_p
+    user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_MonitorInfo)]
+    info = _MonitorInfo(cbSize=ctypes.sizeof(_MonitorInfo))
+    if not user32.GetMonitorInfoW(user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), ctypes.byref(info)):
+        return
+    screen = info.rcMonitor
+    if rect.left <= screen.left and rect.top <= screen.top and rect.right >= screen.right and rect.bottom >= screen.bottom:
+        rect.bottom = screen.bottom - 1
+
+
 def apply_frame(window: QWidget) -> None:
     """Make Windows re-read the frame so the native title bar disappears. Call once from showEvent."""
     if IS_WINDOWS:
         ctypes.windll.user32.SetWindowPos(int(window.winId()), 0, 0, 0, 0, 0, SWP_FLAGS)
+        attach_bottom_strip(window)
 
 
 def handle_native_event(
@@ -144,6 +172,7 @@ def handle_native_event(
     if not IS_WINDOWS or bytes(event_type) != b"windows_generic_MSG":
         return None
     msg = wintypes.MSG.from_address(int(message))
+    repaint_bottom_strip(window, msg.message)
     if msg.message == WM_NCCALCSIZE and msg.wParam:
         # Client area = whole window: no native title bar, native frame behaviour kept.
         # IsZoomed is the live state; Qt's isMaximized() lags while a maximized window is restored.
@@ -154,6 +183,7 @@ def handle_native_event(
             rect.top += frame_y
             rect.right -= frame_x
             rect.bottom -= frame_y
+            keep_off_fullscreen(msg.hWnd, rect)
         return True, 0
     if msg.message == WM_NCHITTEST:
         return True, _hit_test(window, msg, is_caption_at, is_client_at)

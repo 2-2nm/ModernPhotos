@@ -367,7 +367,7 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
             if item.data(0, PATH_ROLE) != "section:folders":
                 return
             menu = AnimatedMenu(self)
-            add_folder = menu.addAction(icon("plus-circle"), "Add folder")
+            add_folder = menu.addAction(icon("add-folder"), "Add folder")
             if menu.exec(self.viewport().mapToGlobal(position)) is add_folder:
                 self.add_folder_requested.emit()
             menu.deleteLater()

@@ -1,8 +1,11 @@
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, QTimer, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QMainWindow, QToolButton, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QToolButton, QWidget
 
+from ...config import APP_TITLE
+from ..common.branding import logo_pixmap
 from ..common.icons import draw_icon, icon
+from .. import skins
 from ..theme import theme
 
 
@@ -143,6 +146,20 @@ class TopBar(QWidget):
         controls_layout.addWidget(self._close_slot)
         self._controls = controls
 
+        # Shown by skins with a title bar: brand on the left, "Add folder" and Settings beside the window buttons.
+        self.logo = QLabel(self)
+        self.logo.setPixmap(logo_pixmap(20))
+        self.app_name = QLabel(APP_TITLE, self)
+        self.app_name.setObjectName("AppName")
+        self.add_folder_button = QPushButton(" Add folder", self)
+        self.add_folder_button.setObjectName("TitleButton")
+        self.add_folder_button.setIcon(icon("add-folder"))
+        self.settings_button = QToolButton(self)
+        self.settings_button.setObjectName("Tool")
+        self.settings_button.setIcon(icon("settings"))
+        self.settings_button.setIconSize(QSize(18, 18))
+        self.settings_button.setToolTip("Settings")
+
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 12, 12, 8)
         layout.setSpacing(10)
@@ -150,6 +167,21 @@ class TopBar(QWidget):
         layout.addStretch(1)
         layout.addWidget(toolbar_pill)
         layout.addWidget(controls)
+        self.apply_skin()
+
+    def apply_skin(self) -> None:
+        skin = skins.current()
+        metrics = skin.metrics
+        layout = self.layout()
+        while layout.count():
+            layout.takeAt(0)
+        for widget in (self.logo, self.app_name, self.add_folder_button, self.settings_button):
+            widget.hide()
+        skin.arrange_top_bar(self, layout)
+        layout.addWidget(self._controls)
+        self.setFixedHeight(metrics.top_bar_height)
+        self._controls.setFixedHeight(min(PILL_HEIGHT, metrics.top_bar_height))
+        self._search.setFixedHeight(metrics.search_height)
 
     def _place_close_button(self) -> None:
         box = self._controls.geometry()
@@ -157,7 +189,6 @@ class TopBar(QWidget):
         top = box.top() + (box.height() - CornerCloseButton.VISUAL.height()) // 2
         self.close_button.place(left, top, self.width())
 
-    SEARCH_MAX_WIDTH = 280
     SEARCH_MIN_WIDTH = 140
     SEARCH_GAP = 10
 
@@ -167,8 +198,9 @@ class TopBar(QWidget):
         controls = self._controls.geometry()
         if controls.width() <= 0:
             return
-        left = self.title_pill.geometry().right() + 1 + self.SEARCH_GAP
-        right = (self.toolbar_pill if self.toolbar_pill.isVisible() else self._controls).geometry().left()
+        metrics = skins.metrics()
+        left, right = skins.current().search_bounds(self)
+        left += self.SEARCH_GAP
         right -= self.SEARCH_GAP
         fits = right - left >= self.SEARCH_MIN_WIDTH
         self._search.setVisible(fits)
@@ -176,10 +208,12 @@ class TopBar(QWidget):
             return
         centre = self.mapFrom(self._window, QPoint(self._window.width() // 2, 0)).x()
         half = min(centre - left, right - centre)
-        width = int(max(self.SEARCH_MIN_WIDTH, min(self.SEARCH_MAX_WIDTH, 2 * half)))
+        width = int(max(self.SEARCH_MIN_WIDTH, min(metrics.search_max_width, 2 * half)))
         x = round(centre - width / 2)
         x = max(left, min(x, right - width))  # too cramped to centre: slide into the free space
-        self._search.setGeometry(x, controls.top(), width, PILL_HEIGHT)
+        top = controls.top() + (controls.height() - metrics.search_height) // 2
+        self._search.setGeometry(x, top, width, metrics.search_height)
+        self._search.raise_()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

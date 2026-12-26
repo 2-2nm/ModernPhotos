@@ -12,6 +12,7 @@ from PySide6 import __version__ as PYSIDE_VERSION
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QProcess, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal, qVersion
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import (
+    QScrollArea,
     QGridLayout,
     QAbstractButton,
     QApplication,
@@ -28,7 +29,7 @@ from PySide6.QtWidgets import (
 from ... import __version__
 from ...config import APP_TITLE
 from ...formatting import human_size
-from ...whats_new import new_features
+from ...whats_new import BULLET, HEADING, SUBHEADING, release_notes
 from ...services import shell_registration, updater
 from ..theme import accent, theme
 from .accent_picker import ColorDot, open_accent_dialog
@@ -48,10 +49,13 @@ from ..common.motion import (
     decelerate,
     make_animation,
 )
+from .. import skins
+from ..skins import SKIN_OPTIONS
 from ..theme.preferences import prefs
 from ..sidebar.background import DEFAULT_CROP, IMAGE_FILTER, MAX_BLUR, format_crop, parse_crop, source_pixmap
 from ..sidebar.crop import SidebarCropDialog
 from ..backdrop import backdrop
+from ..backdrop.sheet import paint_sheet
 from ..backdrop.crop_dialog import BackdropCropDialog
 from ..backdrop.mica_render import MAX_MICA_BLUR
 
@@ -64,7 +68,7 @@ NAV_COMPACT_BELOW = 1000
 CATEGORIES = [
     ("personalization", "Personalization", "palette"),
     ("general", "General", "settings"),
-    ("photos", "Photos", "gallery"),
+    ("photos", "Photos", "photo"),
     ("video", "Videos", "video"),
     ("files", "Files", "folder"),
     ("storage", "Storage", "storage"),
@@ -167,6 +171,12 @@ FAQ = [
         "I can't restore my NPI files",
         "You can, unless the file is damaged. Use Settings > Files > Unpack folder. "
         "If it still fails, update Modern Photos and try again.",
+    ),
+    (
+        "What's the difference between similar and duplicate photo finder?",
+        "Duplicate finds exact copies: the files are identical byte for byte, even if their names differ. "
+        "Similar finds photos that look alike, such as resized, re-saved or lightly edited versions. It can "
+        "sometimes match different photos, so check them before deleting. Both are in Settings > Storage.",
     ),
 ]
 
@@ -408,7 +418,7 @@ class _EdgeFade(QWidget):
     def paintEvent(self, event) -> None:
         if backdrop().translucent():
             return  # Acrylic is a see-through tint: there is nothing opaque to fade the page into
-        tone = QColor(theme.palette().chrome)
+        tone = QColor(getattr(theme.palette(), skins.current().page_tone))
         gradient = QLinearGradient(0, 0, 0, self.height())
         near, far = (1.0, 0.0) if self._top else (0.0, 1.0)
         for position, alpha in ((0.0, near), (1.0, far)):
@@ -431,7 +441,7 @@ class _EdgeFade(QWidget):
         band.setDevicePixelRatio(ratio)
         band.fill(Qt.GlobalColor.transparent)
         painter = QPainter(band)
-        if not backdrop().paint(painter, self, self.rect()):
+        if not paint_sheet(painter, self, self.rect()):
             painter.fillRect(self.rect(), QColor(theme.palette().chrome))
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
         mask = QLinearGradient(0, 0, 0, self.height())
@@ -577,7 +587,7 @@ class AboutCard(QFrame):
         texts.setSpacing(1)
         name = QLabel(APP_TITLE)
         name.setObjectName("CardTitle")
-        notice = QLabel("© 2026 Modern Photos. All rights reserved.")
+        notice = QLabel("© 2026-2027 Modern Photos. All rights reserved.")
         notice.setObjectName("CardDesc")
         texts.addWidget(name)
         texts.addWidget(notice)
@@ -619,12 +629,49 @@ class AboutCard(QFrame):
         self.update_button.style().polish(self.update_button)
 
 
+class NotesBody(QWidget):
+    """Release notes at their full height; a shorter widget clips them, so folding never squeezes the lines."""
+
+    STYLES = {HEADING: "font-size: 17px; font-weight: 700;", SUBHEADING: "font-size: 14px; font-weight: 700;"}
+
+    def __init__(self, blocks: list[tuple[str, str]], parent=None):
+        super().__init__(parent)
+        self._content = QWidget(self)
+        grid = QGridLayout(self._content)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(3)
+        grid.setColumnStretch(1, 1)
+        for row, (kind, value) in enumerate(blocks):
+            label = QLabel(value[:1].upper() + value[1:])
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            label.setObjectName("CardTitle" if kind in self.STYLES else "CardDesc")
+            if kind in self.STYLES:
+                label.setStyleSheet(self.STYLES[kind])
+                label.setContentsMargins(0, 10 if row else 0, 0, 2)
+            if kind == BULLET:  # own column, so wrapped lines start under the text
+                bullet = QLabel("\u2022")
+                bullet.setObjectName("CardDesc")
+                grid.addWidget(bullet, row, 0, Qt.AlignmentFlag.AlignTop)
+                grid.addWidget(label, row, 1)
+            else:
+                grid.addWidget(label, row, 0, 1, 2)
+
+    def content_height(self, width: int) -> int:
+        return self._content.layout().totalHeightForWidth(width)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._content.setGeometry(0, 0, self.width(), self.content_height(self.width()))
+
+
 class FaqCard(QFrame):
     """A question that unfolds its answer when clicked."""
 
     resizing = Signal()  # the card changed height during the animation: the page must follow in the same frame
 
-    def __init__(self, question: str, answer: str, parent=None):
+    def __init__(self, question: str, answer: str | NotesBody, parent=None):
         super().__init__(parent)
         self.setObjectName("SettingCard")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -647,11 +694,14 @@ class FaqCard(QFrame):
         row.addWidget(self._chevron, 0, Qt.AlignmentFlag.AlignVCenter)
         outer.addWidget(head)
 
-        self._answer = QLabel(answer)
-        self._answer.setObjectName("CardDesc")
-        self._answer.setWordWrap(True)
-        self._answer.setIndent(0)
-        self._answer.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        if isinstance(answer, NotesBody):
+            self._answer = answer
+        else:
+            self._answer = QLabel(answer)
+            self._answer.setObjectName("CardDesc")
+            self._answer.setWordWrap(True)
+            self._answer.setIndent(0)
+            self._answer.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self._answer.setMaximumHeight(0)
         self._answer.hide()
         outer.addWidget(self._answer)
@@ -690,6 +740,8 @@ class FaqCard(QFrame):
         self.resizing.emit()
 
     def _answer_height(self) -> int:
+        if isinstance(self._answer, NotesBody):
+            return self._answer.content_height(self.width() - 36) + 18
         box = QRect(0, 0, self.width() - 36, 100000)
         text = self._answer.fontMetrics().boundingRect(box, Qt.TextFlag.TextWordWrap, self._answer.text())
         return text.height() + 18  # room under the text
@@ -711,6 +763,75 @@ class FaqCard(QFrame):
             self.toggle()
         else:
             super().keyPressEvent(event)
+
+
+class NotesCard(FaqCard):
+    """A FAQ card for a place high in a long page.
+
+    While it unfolds, the layouts above it are switched off and what lies below is only moved, so a frame does
+    not lay out the whole page again."""
+
+    def __init__(self, title: str, notes: NotesBody, parent=None):
+        super().__init__(title, notes, parent)
+        self._held = None
+
+    def toggle(self) -> None:
+        self._open = not self._open
+        self._animation.stop()
+        self._chevron._name = "chevron-up" if self._open else "chevron-down"
+        self._chevron.update()
+        if self._held is None:
+            self._hold()
+        self._moving = True
+        self._animation.setStartValue(float(self._answer.height()))
+        self._animation.setEndValue(float(self._answer_height() if self._open else 0))
+        self._animation.start()
+
+    def _hold(self) -> None:
+        start = self._answer.height() if self._answer.isVisible() else 0
+        levels, layouts, widget = [], [self.layout()], self
+        while widget.parentWidget() is not None and not isinstance(widget.parentWidget().parentWidget(), QScrollArea):
+            parent = widget.parentWidget()
+            below = [
+                (child, child.y()) for child in parent.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)
+                if child is not widget and child.y() >= widget.y() + widget.height()
+            ]
+            levels.append((widget, widget.height(), below))
+            if parent.layout() is not None:
+                layouts.append(parent.layout())
+            widget = parent
+        levels.append((widget, widget.height(), []))  # the scrolling column itself
+        for layout in layouts:
+            layout.setEnabled(False)
+        head = self.layout().itemAt(0).widget()
+        self._answer.setMinimumHeight(0)
+        self._answer.setMaximumHeight(16777215)  # no limit: resize() sets the height per frame
+        self._answer.setGeometry(head.x(), head.y() + head.height(), head.width(), start)
+        self._answer.show()
+        self._held = (start, levels, layouts)
+
+    def _on_step(self, value: float) -> None:
+        if self._held is None:
+            return
+        start, levels, _layouts = self._held
+        height = round(value)
+        delta = height - start
+        self._answer.resize(self._answer.width(), height)
+        for widget, base, below in levels:
+            widget.resize(widget.width(), base + delta)
+            for child, y in below:
+                child.move(child.x(), y + delta)
+
+    def _settle(self) -> None:
+        if self._held is None:
+            return
+        layouts = self._held[2]
+        self._held = None
+        self._answer.setFixedHeight(self._answer_height() if self._open else 0)
+        for layout in layouts:
+            layout.setEnabled(True)
+            layout.invalidate()
+        super()._settle()
 
 
 class AccentCard(QFrame):
@@ -864,6 +985,7 @@ class PictureBackgroundCard(QFrame):
     """
 
     PREFIX = ""
+    ICON = "gallery"
     TITLE = ""
     DESCRIPTION = ""
     CHOOSER_TITLE = "Choose a picture"
@@ -882,7 +1004,7 @@ class PictureBackgroundCard(QFrame):
         row = QHBoxLayout(head)
         row.setContentsMargins(18, 10, 16, 10)
         row.setSpacing(16)
-        row.addWidget(Glyph("gallery", 20), 0, Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(Glyph(self.ICON, 20), 0, Qt.AlignmentFlag.AlignVCenter)
         texts = QVBoxLayout()
         texts.setSpacing(1)
         title = QLabel(self.TITLE)
@@ -1031,6 +1153,7 @@ class SidebarBackgroundCard(PictureBackgroundCard):
     """Picture behind the sidebar."""
 
     PREFIX = "sidebar_bg"
+    ICON = "sidebar-picture"
     TITLE = "Sidebar background"
     DESCRIPTION = "Show a picture behind the sidebar"
     CHOOSER_TITLE = "Choose a sidebar picture"
@@ -1305,7 +1428,11 @@ class SettingsPage(QWidget):
         self._begin_page("personalization")
         self.theme_dropdown = Dropdown(THEME_OPTIONS, p.get("theme"))
         self.theme_dropdown.value_changed.connect(lambda value: p.set("theme", value))
-        self._card("palette", "Customize theme", "Choose a color theme to give Modern Photos more personality", self.theme_dropdown)
+        self._card("moon", "Customize theme", "Choose a color theme to give Modern Photos more personality", self.theme_dropdown)
+
+        self.skin_dropdown = Dropdown(SKIN_OPTIONS, p.get("skin"))
+        self.skin_dropdown.value_changed.connect(lambda value: p.set("skin", value))
+        self._card("brush", "Skin", "Change the layout of the main window; features and icons stay the same", self.skin_dropdown)
 
         self.accent_card = AccentCard()
         self._column.addWidget(self.accent_card)
@@ -1398,7 +1525,7 @@ class SettingsPage(QWidget):
         self.gif_dropdown = Dropdown(GIF_OPTIONS, p.get("gif_autoplay"))
         self.gif_dropdown.value_changed.connect(lambda value: p.set("gif_autoplay", value))
         self._card(
-            "gallery", "Play animated GIFs",
+            "gif", "Play animated GIFs",
             "Animate GIF thumbnails in the gallery: never, only the one under the mouse, or every GIF on screen. "
             "Animations pause while the window is in the background",
             self.gif_dropdown,
@@ -1470,7 +1597,7 @@ class SettingsPage(QWidget):
         self.clear_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clear_button.clicked.connect(self._on_clear)
         self.clear_card = self._card(
-            "broom", "Clear thumbnail cache", CLEAR_CACHE_TEXT, self.clear_button,
+            "trash", "Clear thumbnail cache", CLEAR_CACHE_TEXT, self.clear_button,
         )
 
         self._section("Duplicate photos", gap=24)
@@ -1807,33 +1934,14 @@ class SettingsPage(QWidget):
         )
 
     def _add_whats_new(self) -> None:
-        """New features of the running version only, read from updates.txt."""
+        """A fold-out card with the notes of the running version only, read from updates.txt."""
         version = updater.base_version(__version__)  # without "-extended", "(Source only)", ...
-        features = new_features(version)
-        if not features:
+        notes = release_notes(version)
+        if not notes:
             return
-        self._section(f"What's new in {updater.display_version(__version__)}", gap=16)
-        card = self._card("sparkle", "", "", None)
-        card.title_label.hide()
-        # bullet and text in separate columns, so wrapped lines start under the text, not under the bullet
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(1)
-        grid.setColumnStretch(1, 1)
-        for row, item in enumerate(features):
-            bullet = QLabel("\u2022")
-            bullet.setObjectName("CardDesc")
-            text = QLabel(item[:1].upper() + item[1:])
-            text.setObjectName("CardDesc")
-            text.setTextFormat(Qt.TextFormat.PlainText)
-            text.setWordWrap(True)
-            grid.addWidget(bullet, row, 0, Qt.AlignmentFlag.AlignTop)
-            grid.addWidget(text, row, 1, Qt.AlignmentFlag.AlignTop)
-        # keep bullet and text on the same top line, then center the whole list in the card
-        card.texts.addStretch()
-        card.texts.addLayout(grid)
-        card.texts.addStretch()
+        card = NotesCard(f"What's new in {updater.display_version(__version__)}", NotesBody(notes))
+        card.resizing.connect(self._follow_card)
+        self._column.addWidget(card)
 
     def _refresh_open_with(self) -> None:
         registered = shell_registration.is_registered()

@@ -44,7 +44,7 @@ class ToolbarMixin:
         self._copy_button.hide()
         toolbar.addWidget(self._copy_button)
 
-        self._move_copy_button = DropdownToolButton("folder-move", "Move/copy", "Move or copy")
+        self._move_copy_button = DropdownToolButton("move-copy", "Move/copy", "Move or copy")
         move_copy_menu = AnimatedMenu(self)
         move_action = move_copy_menu.addAction(icon("folder"), "Move to folder...")
         move_action.triggered.connect(lambda: self._move_or_copy_selected(move=True))
@@ -117,6 +117,7 @@ class ToolbarMixin:
         settings_button = self._tool_button("settings", "Settings")
         settings_button.clicked.connect(self.show_settings)
         toolbar.addWidget(settings_button)
+        self._toolbar_settings_button = settings_button  # the NPI skin has its own in the title bar
         return pill
 
     @staticmethod

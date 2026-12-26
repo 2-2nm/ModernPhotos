@@ -6,14 +6,11 @@ from ...config import APP_TITLE
 from ..common.branding import logo_pixmap
 from ..common.icons import icon
 from ..common.motion import FrameAnimation, decelerate
+from .. import skins
 from ..theme import theme
 from ..theme.preferences import prefs
 from .background import DEFAULT_CROP, BackgroundRenderer, background_pixmap, cached_image, crop_region, parse_crop
 from .metrics import (
-    CARD_MARGIN_BOTTOM,
-    CARD_MARGIN_LEFT,
-    CARD_MARGIN_RIGHT,
-    CARD_MARGIN_TOP,
     COMPACT_WIDTH,
     DEFAULT_EXPANDED_WIDTH,
     HANDLE_WIDTH,
@@ -29,8 +26,6 @@ from .tree import NavTree
 
 class SidebarCard(QFrame):
     """The floating sidebar panel; optionally shows a dimmed picture behind its contents."""
-
-    RADIUS = 22  # keep in step with QFrame#SidebarCard in theme.py
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -81,7 +76,8 @@ class SidebarCard(QFrame):
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         inner = QRectF(self.rect()).adjusted(1, 1, -1, -1)  # inside the 1 px border
         clip = QPainterPath()
-        clip.addRoundedRect(inner, self.RADIUS - 1, self.RADIUS - 1)
+        radius = max(0, skins.metrics().sidebar_card_radius - 1)
+        clip.addRoundedRect(inner, radius, radius)
         painter.setClipPath(clip)
         # Show the chosen part of the picture, stretched over the whole panel. The part is stored as
         # centre + zoom, so it follows the panel when the sidebar is dragged to another width.
@@ -162,7 +158,7 @@ class Sidebar(QWidget):
         card_layout.addLayout(tree_row, 1)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(CARD_MARGIN_LEFT, CARD_MARGIN_TOP, CARD_MARGIN_RIGHT, CARD_MARGIN_BOTTOM)
+        layout.setContentsMargins(*skins.metrics().sidebar_margins)
         layout.setSpacing(0)
         layout.addWidget(self.card)
         self._set_compact_visuals(False)
@@ -225,21 +221,30 @@ class Sidebar(QWidget):
 
     def background_size(self) -> QSize:
         """Size of the panel the picture is shown in; the collapsed rail counts as the expanded panel."""
-        width = self._expanded_width - CARD_MARGIN_LEFT - CARD_MARGIN_RIGHT if self._compact else self.card.width()
+        left, _, right, _ = skins.metrics().sidebar_margins
+        width = self._expanded_width - left - right if self._compact else self.card.width()
         return QSize(max(1, width), max(1, self.card.height()))
 
     def _sync_brand(self) -> None:
         """The title is hidden in the compact rail, and also gives way when the panel is too narrow
         to hold it next to the logo."""
-        self.title_label.setVisible(not self._compact_visuals and self.width() >= TITLE_MIN_WIDTH)
+        self.logo_label.setVisible(skins.current().show_sidebar_brand)
+        self.title_label.setVisible(skins.current().show_sidebar_brand and not self._compact_visuals and self.width() >= TITLE_MIN_WIDTH)
 
     def _set_compact_visuals(self, compact: bool) -> None:
         self._compact_visuals = compact
         self._sync_brand()
-        inner = COMPACT_WIDTH - CARD_MARGIN_LEFT - CARD_MARGIN_RIGHT - 2
+        left, _, right, _ = skins.metrics().sidebar_margins
+        inner = COMPACT_WIDTH - left - right - 2
         side = (inner - 34) // 2 if compact else 12
         self._header.setContentsMargins(side, 14, 0 if compact else 12, 2)
         self._menu_row.setContentsMargins(side, 0, 0 if compact else 12, 0)
+
+    def apply_skin(self) -> None:
+        self.layout().setContentsMargins(*skins.metrics().sidebar_margins)
+        self._set_compact_visuals(self._compact_visuals)
+        self.card.update()
+        self.tree.viewport().update()
 
     def expanded_width(self) -> int:
         return self._expanded_width

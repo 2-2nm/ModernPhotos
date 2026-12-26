@@ -29,6 +29,7 @@ from ...config import DEFAULT_ROW_HEIGHT, MAX_ROW_HEIGHT, MIN_ROW_HEIGHT, TILE_G
 from ...formatting import format_duration
 from .model import GalleryModel
 from ..backdrop import backdrop
+from ..backdrop.sheet import paint_sheet
 from ..common.icons import draw_icon
 from .layout import justify_rows, square_rows
 from ..common.motion import (
@@ -40,6 +41,7 @@ from ..common.motion import (
     make_animation,
     standard,
 )
+from .. import skins
 from ..theme import theme
 from ..theme.preferences import prefs
 from .rail import LABEL_GAP, Rail, RailStop, build_rail
@@ -313,6 +315,12 @@ class GalleryView(QAbstractScrollArea):
         self._gif_timer.timeout.connect(self._sync_gifs)
         prefs().changed.connect(self._on_gif_preference)
 
+    def apply_skin(self) -> None:
+        self._stop_scroll()
+        self._tiles.clear()  # corners are baked into the cached tiles
+        self._relayout(keep_scroll=True)
+        self.viewport().update()
+
     def setModel(self, model: GalleryModel) -> None:
         self._model = model
         model.modelReset.connect(self._on_reset)
@@ -354,6 +362,12 @@ class GalleryView(QAbstractScrollArea):
         if self._current is not None and 0 <= self._current < count:
             return self._current
         if self._hover is not None and 0 <= self._hover < count:
+            return self._hover
+        return None
+
+    def hovered_row(self) -> int | None:
+        """The thumbnail under the mouse, which keyboard shortcuts act on."""
+        if self._hover is not None and 0 <= self._hover < len(self._rects) and self.underMouse():
             return self._hover
         return None
 
@@ -721,8 +735,8 @@ class GalleryView(QAbstractScrollArea):
         self._row_of = [0] * count
         laid_out = view_width if view_width is not None else self.viewport().width()
         self._layout_view_width = laid_out
-        width = max(1, laid_out - MARGIN_LEFT - MARGIN_RIGHT)
-        y = TOP_PADDING
+        width = max(1, laid_out - skins.metrics().grid_margin_left - MARGIN_RIGHT)
+        y = skins.metrics().grid_top_padding
         if self._model is not None and count:
             aspects = [self._model.aspect_for(self._model.item_at(row)) for row in range(count)]
             for start, end, label in self._day_groups(count):
@@ -732,19 +746,19 @@ class GalleryView(QAbstractScrollArea):
                     self._header_ranges.append((start, end))
                     y += HEADER_HEIGHT
                 if self._square:
-                    packed = square_rows(end - start, width, self._row_height, TILE_GAP)
+                    packed = square_rows(end - start, width, self._row_height, skins.metrics().tile_gap)
                 else:
-                    packed = justify_rows(aspects[start:end], width, self._row_height, TILE_GAP)
+                    packed = justify_rows(aspects[start:end], width, self._row_height, skins.metrics().tile_gap)
                 for height, tiles in packed:
                     placed = []
                     for index, left, tile_width in tiles:
                         row = start + index
-                        x = MARGIN_LEFT + left
+                        x = skins.metrics().grid_margin_left + left
                         self._rects[row] = QRect(x, y, tile_width, height)
                         self._row_of[row] = len(self._rows)
                         placed.append((row, x, tile_width))
                     self._rows.append(_Row(y, height, placed))
-                    y += height + TILE_GAP
+                    y += height + skins.metrics().tile_gap
                 y += GROUP_SPACING
         self._row_tops = [row.y for row in self._rows]
         self._content_height = y + BOTTOM_PADDING
@@ -928,7 +942,7 @@ class GalleryView(QAbstractScrollArea):
         if not 0 <= stop.row < len(self._rows):
             return False
         self._stop_scroll()
-        bar.setValue(max(0, min(bar.maximum(), self._rows[stop.row].y - TOP_PADDING - HEADER_HEIGHT)))
+        bar.setValue(max(0, min(bar.maximum(), self._rows[stop.row].y - skins.metrics().grid_top_padding - HEADER_HEIGHT)))
         return True
 
     def _label_stop_at(self, data: Rail | None, y: float, top: int, span: int) -> RailStop | None:
@@ -967,13 +981,13 @@ class GalleryView(QAbstractScrollArea):
     def _sticky_position(self) -> int | None:
         if not self._headers:
             return None
-        position = bisect_right(self._header_tops, self.verticalScrollBar().value() + TOP_PADDING) - 1
+        position = bisect_right(self._header_tops, self.verticalScrollBar().value() + skins.metrics().grid_top_padding) - 1
         return max(0, position)
 
     def _sticky_header(self) -> tuple[str, int] | None:
         if not self._headers:
             return None
-        position = bisect_right(self._header_tops, self.verticalScrollBar().value() + TOP_PADDING) - 1
+        position = bisect_right(self._header_tops, self.verticalScrollBar().value() + skins.metrics().grid_top_padding) - 1
         _y, text, count = self._headers[max(0, position)]
         return text, count
 
@@ -1010,12 +1024,12 @@ class GalleryView(QAbstractScrollArea):
         if sticky is None:
             return
         painter.save()
-        self._paint_background(painter, QRect(0, 0, self.viewport().width(), TOP_PADDING + HEADER_HEIGHT - 2))
+        self._paint_background(painter, QRect(0, 0, self.viewport().width(), skins.metrics().grid_top_padding + HEADER_HEIGHT - 2))
         position = self._sticky_position()
         self._draw_header(
             painter,
-            MARGIN_LEFT + HEADER_INSET,
-            TOP_PADDING,
+            skins.metrics().grid_margin_left + HEADER_INSET,
+            skins.metrics().grid_top_padding,
             sticky[0],
             sticky[1],
             self._group_button(position),
@@ -1074,8 +1088,8 @@ class GalleryView(QAbstractScrollArea):
         if not self.is_selecting() or not self._headers or self._in_timeline(point):
             return None
         offset = self.verticalScrollBar().value()
-        if point.y() < TOP_PADDING + HEADER_HEIGHT - 2:
-            position, y_view = self._sticky_position(), TOP_PADDING
+        if point.y() < skins.metrics().grid_top_padding + HEADER_HEIGHT - 2:
+            position, y_view = self._sticky_position(), skins.metrics().grid_top_padding
         else:
             position = bisect_right(self._header_tops, point.y() + offset) - 1
             if position < 0:
@@ -1085,7 +1099,7 @@ class GalleryView(QAbstractScrollArea):
         if label is None:
             return None
         _y, text, count = self._headers[position]
-        rect = self._group_button_rect(MARGIN_LEFT + HEADER_INSET, y_view, text, count, label)
+        rect = self._group_button_rect(skins.metrics().grid_margin_left + HEADER_INSET, y_view, text, count, label)
         return position if rect.contains(point) else None
 
     def _toggle_group(self, position: int) -> None:
@@ -1103,7 +1117,7 @@ class GalleryView(QAbstractScrollArea):
     def _index_at(self, point: QPoint) -> int | None:
         if not self._rows or self._in_timeline(point):
             return None
-        if point.y() < TOP_PADDING + HEADER_HEIGHT - 2:
+        if point.y() < skins.metrics().grid_top_padding + HEADER_HEIGHT - 2:
             return None
         y = point.y() + self.verticalScrollBar().value()
         position = bisect_right(self._row_tops, y) - 1
@@ -1141,17 +1155,17 @@ class GalleryView(QAbstractScrollArea):
     def ensure_visible(self, index: int) -> None:
         rect = self._rects[index]
         bar = self.verticalScrollBar()
-        top, bottom = bar.value() + TOP_PADDING + HEADER_HEIGHT, bar.value() + self.viewport().height()
-        if rect.top() - TILE_GAP < top:
-            bar.setValue(max(0, rect.top() - TOP_PADDING - HEADER_HEIGHT))
-        elif rect.bottom() + TILE_GAP > bottom:
+        top, bottom = bar.value() + skins.metrics().grid_top_padding + HEADER_HEIGHT, bar.value() + self.viewport().height()
+        if rect.top() - skins.metrics().tile_gap < top:
+            bar.setValue(max(0, rect.top() - skins.metrics().grid_top_padding - HEADER_HEIGHT))
+        elif rect.bottom() + skins.metrics().tile_gap > bottom:
             bar.setValue(rect.bottom() + BOTTOM_PADDING - self.viewport().height())
 
     # painting
 
     def _paint_background(self, painter: QPainter, rect: QRect) -> None:
         """The window's background picture behind `rect` (viewport coordinates), or the plain content color."""
-        if not backdrop().paint(painter, self.viewport(), rect):
+        if not paint_sheet(painter, self.viewport(), rect):
             painter.fillRect(rect, _tone("content"))
 
     def paintEvent(self, event) -> None:
@@ -1225,7 +1239,7 @@ class GalleryView(QAbstractScrollArea):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         clip = QPainterPath()
-        clip.addRoundedRect(target, RADIUS, RADIUS)
+        clip.addRoundedRect(target, skins.metrics().tile_radius, skins.metrics().tile_radius)
         painter.setClipPath(clip)
         painter.drawPixmap(target, source, _cover_rect(QSizeF(source.size()), target.size()))
         painter.end()
@@ -1267,7 +1281,7 @@ class GalleryView(QAbstractScrollArea):
             if alpha < 1.0:
                 painter.setOpacity(alpha)
             self._draw_header(
-                painter, MARGIN_LEFT + HEADER_INSET, y_view, text, count, self._group_button(position)
+                painter, skins.metrics().grid_margin_left + HEADER_INSET, y_view, text, count, self._group_button(position)
             )
             if alpha < 1.0:
                 painter.setOpacity(1.0)
@@ -1345,7 +1359,7 @@ class GalleryView(QAbstractScrollArea):
     def _draw_source(painter: QPainter, rect: QRectF, source: QPixmap) -> None:
         painter.save()
         clip = QPainterPath()
-        clip.addRoundedRect(rect, RADIUS, RADIUS)
+        clip.addRoundedRect(rect, skins.metrics().tile_radius, skins.metrics().tile_radius)
         painter.setClipPath(clip)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
@@ -1353,7 +1367,9 @@ class GalleryView(QAbstractScrollArea):
         painter.restore()
 
     @staticmethod
-    def _fill_rounded(painter: QPainter, rect: QRectF, color: QColor, radius: float = RADIUS) -> None:
+    def _fill_rounded(painter: QPainter, rect: QRectF, color: QColor, radius: float | None = None) -> None:
+        if radius is None:
+            radius = skins.metrics().tile_radius
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(color)
         painter.drawRoundedRect(rect, radius, radius)
@@ -1451,7 +1467,7 @@ class GalleryView(QAbstractScrollArea):
     def _paint_hover_shade(painter: QPainter, rect: QRectF) -> None:
         painter.save()
         clip = QPainterPath()
-        clip.addRoundedRect(rect, RADIUS, RADIUS)
+        clip.addRoundedRect(rect, skins.metrics().tile_radius, skins.metrics().tile_radius)
         painter.setClipPath(clip)
         solid, clear = QColor(0, 0, 0, SHADE_ALPHA), QColor(0, 0, 0, 0)
         top = QRectF(rect.left(), rect.top(), rect.width(), SHADE_HEIGHT)
@@ -1470,7 +1486,7 @@ class GalleryView(QAbstractScrollArea):
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         inset = width / 2
-        painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), RADIUS, RADIUS)
+        painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), skins.metrics().tile_radius, skins.metrics().tile_radius)
 
     def _paint_check(self, painter: QPainter, rect: QRectF, selected: bool) -> None:
         circle = QRectF(self._check_rect(rect.toRect()))
@@ -1821,16 +1837,21 @@ class GalleryView(QAbstractScrollArea):
             Qt.Key.Key_End,
         ):
             self._move_current(key)
-        elif count and self._current is not None and key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.activated.emit(self._current)
-        elif count and self._current is not None and key == Qt.Key.Key_Space:
-            self._toggle(self._current)
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._target_row() is not None:
+            self.activated.emit(self._target_row())
+        elif key == Qt.Key.Key_Space and self._target_row() is not None:
+            self._toggle(self._target_row())
         else:
             super().keyPressEvent(event)
+
+    def _target_row(self) -> int | None:
+        hovered = self.hovered_row()
+        return hovered if hovered is not None else self.current_row()
 
     def _move_current(self, key) -> None:
         count = len(self._rects)
         current = self._current if self._current is not None else (self._hover or 0)
+        self._hover = None  # arrow keys take over until the mouse moves again
         if key == Qt.Key.Key_Left:
             target = current - 1
         elif key == Qt.Key.Key_Right:

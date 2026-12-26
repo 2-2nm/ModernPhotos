@@ -26,7 +26,7 @@ class ContextMenuMixin:
             action.triggered.connect(slot)
             return action
 
-        add_item("Open", "image-open", lambda: self._open_viewer(row), shortcut=("Enter", "Return"))
+        add_item("Open", "open-view", lambda: self._open_viewer(row), shortcut=("Enter", "Return"))
         add_item("Edit", "edit-image", lambda: self._edit_items(items), shortcut="Ctrl+E", enabled=photo)
         add_item("Start slideshow", "slideshow", lambda: self._start_slideshow_at(row), shortcut="F5")
 
@@ -37,7 +37,7 @@ class ContextMenuMixin:
         add_item("Share", "share", lambda: self._share_items(items), shortcut="Alt+S")
         add_item(
             "Set as sidebar background",
-            "gallery",
+            "sidebar-picture",
             lambda: self._set_sidebar_background(items[0]),
             enabled=photo,
         )
@@ -60,7 +60,7 @@ class ContextMenuMixin:
 
         move_copy_menu = AnimatedMenu(menu, duration=150, slide=8)
         move_copy_menu.setTitle("Move/Copy")
-        move_copy_menu.setIcon(icon("folder-move"))
+        move_copy_menu.setIcon(icon("move-copy"))
         copy_to_action = move_copy_menu.addAction(icon("copy"), "Copy to folder")
         copy_to_action.triggered.connect(lambda: self._move_or_copy_items(items, move=False))
         move_to_action = move_copy_menu.addAction(icon("folder-move"), "Move to folder")

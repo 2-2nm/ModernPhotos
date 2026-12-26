@@ -3,7 +3,8 @@ from PySide6.QtGui import QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import QTreeWidgetItem, QWidget
 
 from ..common.motion import FrameAnimation, decelerate, standard
-from .metrics import BIG_FOLDER_ROWS, KIND_ROLE, PATH_ROLE, REVEAL_DURATION, ROW_HEIGHT, ROW_RADIUS, SLIDE_MAX
+from .. import skins
+from .metrics import BIG_FOLDER_ROWS, KIND_ROLE, PATH_ROLE, REVEAL_DURATION, ROW_HEIGHT, SLIDE_MAX
 from .nav_delegate import tone
 
 
@@ -254,8 +255,10 @@ class NavMotionMixin:
         progress = self._hl_progress
         lead_top = target if source is None else source + (target - source) * progress
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(tone("nav_active_bg"))
-        painter.drawRoundedRect(QRectF(0, lead_top + 1, width, height - 2), ROW_RADIUS, ROW_RADIUS)
+        radius = skins.metrics().row_radius
+        painter.setBrush(tone(skins.current().nav_highlight))
+        painter.drawRoundedRect(QRectF(0, lead_top + 1, width, height - 2), radius, radius)
+        skins.current().paint_nav_marker(painter, lead_top, height, tone("accent"))
 
     @property
     def highlight_visible(self) -> bool:

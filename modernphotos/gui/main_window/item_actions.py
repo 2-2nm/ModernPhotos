@@ -37,38 +37,15 @@ class ItemActionsMixin:
             self._edit_items(items)
 
     def _edit_items(self, items: list) -> None:
-        if not items:
+        """Edit the first photo in the built-in editor, on top of the photo viewer."""
+        if not items or items[0].is_video:
             return
-        item = items[0]
-        try:
-            if item.is_npi:
-                meta = read_meta(item.path)
-                data = read_image_bytes(item.path)
-                temp_dir = cache_directory() / "edit-preview"
-                temp_dir.mkdir(parents=True, exist_ok=True)
-                target = temp_dir / meta.original_name
-                write_atomic(target, data)
-            else:
-                target = item.path
-        except Exception as error:
-            warn(self, "Edit", str(error))
+        row = self._model.row_for_path(items[0].path)
+        if row is None:
             return
-
-        if IS_WINDOWS:
-            try:
-                os.startfile(str(target), "edit")
-                return
-            except OSError:
-                try:
-                    subprocess.Popen(["mspaint.exe", str(target)])
-                    return
-                except OSError:
-                    os.startfile(str(target))
-                    return
-        if sys.platform == "darwin":
-            subprocess.Popen(["open", "-a", "Preview", str(target)])
-            return
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+        viewer = self._launch_viewer(self._model.items(), row, edit=True)
+        if viewer is not None:
+            viewer._open_editor(items[0])
 
     def _set_sidebar_background(self, item) -> None:
         """Photo menu -> "Set as sidebar background": open the same crop dialog as Settings."""

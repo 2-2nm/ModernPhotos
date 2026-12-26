@@ -8,24 +8,20 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QSize, Qt
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
 
-BLUR_RADIUS = 14  # logical pixels; "a little" blur, the content stays recognisable
-EDGE_MARGIN = 20  # extra pixels grabbed around the popup so the blur does not darken its edges
+BLUR_RADIUS = 32  # logical pixels; strong enough that only soft colors remain, like acrylic
+EDGE_MARGIN = 32  # extra pixels grabbed around the popup so the blur does not darken its edges
 
 
 def _blur(image: QImage, radius: float) -> QImage:
-    """Cheap, smooth blur: average the picture down a few steps, then scale it back up."""
-    width, height = image.width(), image.height()
-    step = max(2, round(radius / 2))
-    small = image.scaled(
-        max(1, width // step), max(1, height // step), Qt.AspectRatioMode.IgnoreAspectRatio,
-        Qt.TransformationMode.SmoothTransformation,
-    )
-    smaller = small.scaled(
-        max(1, small.width() // 2), max(1, small.height() // 2), Qt.AspectRatioMode.IgnoreAspectRatio,
-        Qt.TransformationMode.SmoothTransformation,
-    )
-    softer = smaller.scaled(small.size(), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-    return softer.scaled(width, height, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    """Cheap, smooth blur: halve the picture until `radius` is reached, then double it back up."""
+    sizes = [image.size()]
+    step = 1
+    while step < radius and min(sizes[-1].width(), sizes[-1].height()) >= 8:
+        sizes.append(sizes[-1] / 2)
+        step *= 2
+    for size in sizes[1:] + sizes[-2::-1]:
+        image = image.scaled(size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    return image
 
 
 def frosted_backdrop(window: QWidget, global_top_left: QPoint, size: QSize, radius: float = BLUR_RADIUS) -> QPixmap | None:

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from ...config import cache_directory
 from . import accent
+from .. import skins
 from .preferences import prefs
 from ..common.icons import pixmap
 
@@ -179,6 +180,9 @@ def color(value: str) -> QColor:
 MIN_FLOAT_OPACITY = 30  # below this the text on a floating panel stops being readable over a picture
 
 
+ACRYLIC_OPACITY = 0.78  # how much of an acrylic menu is its own color; the rest is the blur behind
+
+
 def float_opacity() -> float:
     """How opaque the floating panels of the main window are, 0.3-1.0 (the "float_opacity" preference)."""
     return max(MIN_FLOAT_OPACITY, min(100, int(prefs().get("float_opacity")))) / 100
@@ -237,6 +241,7 @@ def stylesheet() -> str:
     float_bg = _float_rgba(p.float_bg, opacity)
     search_hover_bg = _float_rgba(p.search_hover_bg, opacity)
     menu_bg = _float_rgba(p.menu_bg, opacity)
+    acrylic_bg = _float_rgba(p.menu_bg, min(opacity, ACRYLIC_OPACITY))
     return f"""
 QMainWindow {{
     background: {p.chrome};
@@ -280,6 +285,7 @@ QMenu {{
 /* Menus opened from the main window follow the floating opacity, and so does any menu that sets the
    "floatMenu" property (the photo viewer's, whose window is not a descendant of the main window). */
 QMainWindow QMenu, QMenu[floatMenu="true"] {{ background: {menu_bg}; }}
+QMenu[acrylic="true"] {{ background: {acrylic_bg}; }}
 /* Row grid shared by every item, Delete included: icon 16px from the row edge, label ~44px,
    shortcut / chevron 16px from the right edge (left and right breathing room are equal). */
 QMenu::item {{ padding: 7px 14px 7px 10px; border-radius: 4px; margin: 1px 2px; }}
@@ -411,7 +417,7 @@ QProgressBar#DialogProgress {{
 QProgressBar#DialogProgress::chunk {{ background: {p.nav_active_bg}; border-radius: 2px; }}
 QScrollArea#DialogScroll {{ background: transparent; border: none; }}
 QScrollArea#DialogScroll > QWidget > QWidget {{ background: transparent; }}
-"""
+""" + skins.current().stylesheet(_active)
 
 
 def _apply_palette(app: QApplication) -> None:
@@ -448,7 +454,7 @@ def apply_theme(app: QApplication, theme_mode: str | None = None) -> None:
     global _active, _mode, _fonts_ready
     if theme_mode is not None:
         _mode = theme_mode if theme_mode in THEME_MODES else "dark"
-    _active = accent.apply(resolve(_mode))
+    _active = skins.apply_palette(accent.apply(resolve(_mode)))
     app.setStyle("Fusion")
     _apply_palette(app)
     if not _fonts_ready:

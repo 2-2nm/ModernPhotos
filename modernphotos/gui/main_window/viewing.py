@@ -20,13 +20,13 @@ class ViewingMixin:
             return
         self._launch_viewer(items, 0, slideshow=True)
 
-    def _launch_viewer(self, items: list, row: int, slideshow: bool = False) -> None:
+    def _launch_viewer(self, items: list, row: int, slideshow: bool = False, edit: bool = False):
         """Open a photo in its own top-level window (own taskbar button, minimize/maximize).
         Set NPI_CLASSIC_VIEWER=1 to get the old side-panel viewer instead."""
         # The viewer plays videos itself. Without QtMultimedia, or in the classic side-panel viewer
         # (photos only), a video opens in the system player and the viewer is handed the photos alone
         # (the row is translated to the same photo in the shorter list).
-        classic = bool(os.environ.get("NPI_CLASSIC_VIEWER"))
+        classic = not edit and bool(os.environ.get("NPI_CLASSIC_VIEWER"))  # only the modern one edits
         if classic or not video_playback_available():
             if 0 <= row < len(items) and items[row].is_video and not slideshow:
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(items[row].path)))
@@ -63,6 +63,7 @@ class ViewingMixin:
         viewer.closed.connect(lambda: self._viewer_closed(ref))
         viewer.show()
         viewer.activateWindow()
+        return viewer
 
     def _viewer_closed(self, ref) -> None:
         viewer = ref()

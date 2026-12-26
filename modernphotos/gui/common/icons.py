@@ -34,8 +34,17 @@ _PATHS = {
     '<path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
     "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
     "search": '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-3.8-3.8"/>',
-    "gallery": '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/>'
-    '<path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    "gallery": '<rect x="7" y="3" width="14" height="14" rx="2.5"/><circle cx="11.5" cy="7.5" r="1"/>'
+    '<path d="m9 17 6-6 6 5M3 7v11a3 3 0 0 0 3 3h11"/>',
+    "brush": '<path d="M19 3 9 13M9 13c-3 0-3 3-3 4s-1 3-3 3c2 1 9 2 9-4a3 3 0 0 0-3-3Z"/>',
+    "moon": '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>',
+    "sidebar-picture": '<rect x="3" y="4" width="7" height="16" rx="2"/><path d="M14 5h7M14 12h7M14 19h7M4 16l2-3 3 4"/>',
+    "photo": '<rect x="3" y="3" width="18" height="18" rx="3"/>'
+    '<path d="m3 18 6-7 4 5 3-3 5 6"/><circle cx="15.5" cy="8" r="1.6"/>',
+    "add-folder": '<rect x="7" y="3" width="14" height="14" rx="2.5"/>'
+    '<path d="M14 7v6M11 10h6M3 8v10a3 3 0 0 0 3 3h10"/>',
+    "gif": '<rect x="2" y="5" width="20" height="14" rx="3"/>'
+    '<path d="M9.5 10H8a2 2 0 0 0 0 4h1.5v-2H9M12.5 10v4M15.5 14v-4h3M15.5 12h2.5"/>',
     "camera": '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/>'
     '<circle cx="12" cy="13" r="3.4"/>',
     "video": '<rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M10 9v6l5-3Z"/>',
@@ -74,8 +83,12 @@ _PATHS = {
     "copy-path": '<path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8"/>',
     "folder-search": '<path d="M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20'
     'a2 2 0 0 1 2 2v4.1"/><path d="m21 21-1.9-1.9"/><circle cx="17" cy="17" r="3"/>',
-    "share": '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>'
-    '<polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>',
+    "share": '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>'
+    '<path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/>',
+    "move-copy": '<path d="M9 3h9a2 2 0 0 1 2 2v9"/>'
+    '<path d="M4 8h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/>'
+    '<path d="M5.5 14.5h7m-2.5-2.5 2.5 2.5-2.5 2.5"/>',
+    "open-view": '<path d="M4 13a8.5 8.5 0 0 1 16 0"/><circle cx="12" cy="13.5" r="3.5"/>',
     "import": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
     "settings": f'<polygon points="{_gear_points()}"/><circle cx="12" cy="12" r="3"/>',
     "select": '<rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="m7.8 12.4 2.9 2.9 5.5-6"/>',

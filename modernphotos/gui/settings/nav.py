@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QSizePolicy, QVBoxL
 from ..common.icons import draw_icon
 from ..common.motion import decelerate, make_animation
 from ..sidebar.metrics import HIGHLIGHT_DURATION
+from .. import skins
 from ..theme import theme
 
 ITEM_HEIGHT = 40
@@ -41,8 +42,7 @@ class NavItem(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.underMouse() and not self.isChecked():
-            fill = QColor(p.control)
-            fill.setAlpha(110)
+            fill = skins.current().category_fills(p)[0]
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(fill)
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(0, 2, 0, -2), 6, 6)
@@ -135,7 +135,7 @@ class NavList(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         pill = QRectF(0, y + 2, self.width(), ITEM_HEIGHT - 4)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(p.control))
+        painter.setBrush(skins.current().category_fills(p)[1])
         painter.drawRoundedRect(pill, 6, 6)
         painter.setBrush(QColor(p.accent))
         painter.drawRoundedRect(QRectF(0, pill.center().y() - 8, 3, 16), 1.5, 1.5)

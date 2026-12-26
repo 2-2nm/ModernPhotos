@@ -3,10 +3,11 @@ from pathlib import Path
 
 GUI = Path(__file__).resolve().parent.parent / "modernphotos" / "gui"
 
-BASE = {"common", "theme"}
+BASE = {"common", "theme", "skins"}
 ALLOWED = {
     "common": BASE,
     "theme": BASE,
+    "skins": BASE,
     "gallery": BASE,
     "sidebar": BASE,
     "batch": BASE,

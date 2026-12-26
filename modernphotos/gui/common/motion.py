@@ -25,9 +25,8 @@ from PySide6.QtGui import (
     QPainterPath,
     QPixmap,
 )
-from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QScrollArea, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QScrollArea, QWidget
 
-from ..theme import theme
 from .frost import frosted_backdrop
 from .icons import icon
 
@@ -242,7 +241,7 @@ _MODIFIER_KEYS = (Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.K
 def _top_level_window(widget: QWidget | None) -> QWidget | None:
     current = widget
     while current is not None:
-        if current.isWindow() and not (current.windowFlags() & Qt.WindowType.Popup):
+        if current.isWindow() and current.windowType() != Qt.WindowType.Popup:
             return current
         current = current.parentWidget()
     return None
@@ -260,6 +259,7 @@ def opens_upward(top: int, height: int, pointer_y: int) -> bool:
 
 
 MENU_RADIUS = 8  # keep in step with QMenu border-radius in theme.py
+SHORTCUT_EDGE = 14  # shortcut text ends here, in line with the submenu chevron
 
 
 class AnimatedMenu(QMenu):
@@ -278,6 +278,7 @@ class AnimatedMenu(QMenu):
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setProperty("acrylic", True)  # see-through over a blurred backdrop (theme.py)
 
         self._animation: FrameAnimation | None = None
         self._animating = False
@@ -350,21 +351,8 @@ class AnimatedMenu(QMenu):
         self._animation = animation
         animation.start()
 
-    def _follows_float_opacity(self) -> bool:
-        """Same test as the stylesheet's `QMainWindow QMenu, QMenu[floatMenu="true"]` rule."""
-        if self.property("floatMenu"):
-            return True
-        widget = self.parentWidget()
-        while widget is not None:
-            if isinstance(widget, QMainWindow):
-                return True
-            widget = widget.parentWidget()
-        return False
-
     def _frosted_backdrop(self, top_left: QPoint) -> QPixmap | None:
-        """Blurred picture of what is under the menu; only needed once the menu is see-through."""
-        if theme.float_opacity() >= 1.0 or not self._follows_float_opacity():
-            return None
+        """Blurred picture of what is under the menu."""
         anchor = self.parentWidget()
         while isinstance(anchor, QMenu):  # a submenu is blurred over the window, like its parent menu
             anchor = anchor.parentWidget()
@@ -429,6 +417,36 @@ class AnimatedMenu(QMenu):
             return
         self._paint_backdrop()  # under the menu's own (translucent) background
         super().paintEvent(event)
+        self._paint_shortcuts()
+
+    def initStyleOption(self, option, action) -> None:
+        super().initStyleOption(option, action)
+        option.text = option.text.split("\t")[0]  # Qt left-aligns shortcuts; _paint_shortcuts right-aligns
+
+    def _paint_shortcuts(self) -> None:
+        from ..theme import theme
+
+        palette = theme.palette()
+        painter = QPainter(self)
+        font = self.font()
+        if font.pointSizeF() > 0:
+            font.setPointSizeF(font.pointSizeF() * 0.9)
+        painter.setFont(font)
+        for action in self.actions():
+            if action.isSeparator() or action.menu() is not None or action.shortcut().isEmpty():
+                continue
+            if not action.isEnabled():
+                color = palette.disabled_text
+            elif action is self.defaultAction():
+                color = palette.danger
+            else:
+                color = palette.text_dim
+            painter.setPen(QColor(color))
+            painter.drawText(
+                self.actionGeometry(action).adjusted(0, 0, -SHORTCUT_EDGE, 0),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                action.shortcut().toString(QKeySequence.SequenceFormat.NativeText),
+            )
 
     def mouseMoveEvent(self, event) -> None:
         if self._animating:
