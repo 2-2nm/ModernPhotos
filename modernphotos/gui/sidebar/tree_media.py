@@ -61,9 +61,9 @@ class NavMediaMixin:
         self.viewport().update()
 
     def sync_section_visibility(self) -> None:
-        self._albums.setHidden(self.compact or not self._album_counts)
-        self._date.setHidden(self.compact or not self._date_counts)
-        self._places.setHidden(self.compact or not self._place_counts)
+        self._albums.setHidden(not self._album_counts)
+        self._date.setHidden(not self._date_counts)
+        self._places.setHidden(not self._place_counts)
 
     def _refresh_counts(self) -> None:
         years: dict[int, int] = {}

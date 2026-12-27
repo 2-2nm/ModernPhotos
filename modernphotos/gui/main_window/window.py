@@ -23,7 +23,7 @@ from ...services.thumbcache import ThumbnailCache
 from ..backdrop import BackdropRoot, backdrop
 from ..backdrop import system as backdrop_system
 from ..batch.dialog import BatchDialog, BatchMode
-from ..common.icons import icon, themed_pixmap
+from ..common.icons import icon, icon_with_chevron, themed_pixmap
 from ..common.motion import PageTransition
 from ..common.scope import Scope, date_label, place_label
 from ..gallery.model import GalleryModel
@@ -114,6 +114,7 @@ class MainWindow(
         self._view.setModel(self._model)
         self._view.set_row_height(self._settings.value("row_height", DEFAULT_ROW_HEIGHT, int))
         self._view.set_square(self._settings.value("tile_square", False, bool))
+        self._view.set_visible_range(self._settings.value("date_visible_range", False, bool))
         self._view.activated.connect(self._open_viewer)
         self._view.selection_changed.connect(self._on_selection_changed)
         self._view.row_height_changed.connect(self._remember_row_height)
@@ -374,7 +375,7 @@ class MainWindow(
             theme.apply_theme(QApplication.instance())
         elif key == "float_opacity":
             self._float_opacity_timer.start()
-        elif key == "tile_attributes":
+        elif key in ("tile_attributes", "video_duration"):
             self._view.viewport().update()
 
     def _on_system_scheme_changed(self, *_args) -> None:
@@ -554,9 +555,14 @@ class MainWindow(
         self._view.set_row_height(height)
         self._remember_row_height(height)
 
+    def _set_visible_range(self, enabled: bool) -> None:
+        self._view.set_visible_range(enabled)
+        self._settings.setValue("date_visible_range", enabled)
+
     def _set_square(self, square: bool) -> None:
         self._view.set_square(square)
         self._settings.setValue("tile_square", square)
+        self._layout_button.setIcon(icon_with_chevron(self._layout_icon_name()))
 
     def _remember_row_height(self, height: int) -> None:
         self._settings.setValue("row_height", height)

@@ -35,6 +35,7 @@ class NavContentMixin:
         return item
 
     def set_library(self, folders: list[Path], excluded: Iterable[Path] = ()) -> None:
+        self.close_flyout()  # its rows point at the items about to be rebuilt
         self._finish_snap()
         before = self.current_scope()
         self._generation += 1
@@ -59,6 +60,8 @@ class NavContentMixin:
             if self._folders.isExpanded():
                 self._request_root_children()
             self.select_scope(before)
+            if self.compact:
+                self._close_sections()
         finally:
             self.blockSignals(False)
         after = self.current_scope()
@@ -148,6 +151,8 @@ class NavContentMixin:
             if target is not self._gallery:
                 self._places.setExpanded(True)
         self.setCurrentItem(target)
+        if self.compact:
+            self._close_sections()
 
     def _find_folder(self, path: Path) -> QTreeWidgetItem | None:
         for index in range(self._folders.childCount()):

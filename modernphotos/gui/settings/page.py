@@ -1543,6 +1543,12 @@ class SettingsPage(QWidget):
             "the previous or next item",
             self.seek_dropdown,
         )
+        self.duration_switch = SwitchRow(p.get("video_duration"))
+        self.duration_switch.switch.toggled.connect(lambda on: p.set("video_duration", on))
+        self._card(
+            "video", "Show duration on video thumbnails", "Show the clip length on video tiles in the gallery",
+            self.duration_switch,
+        )
         options = hwaccel_options()
         saved = p.get("video_hwaccel")
         self.hwaccel_dropdown = Dropdown(options, saved if any(key == saved for _label, key in options) else hwdecode.AUTO)
@@ -1550,7 +1556,7 @@ class SettingsPage(QWidget):
         self._card(
             "chip-bolt", "Hardware acceleration",
             "Decode videos on the graphics processor. Automatic lets the system choose; pick a GPU to run "
-            "Modern Photos on it (useful on laptops with integrated and dedicated graphics)",
+            "Modern Photos on it",
             self.hwaccel_dropdown,
         )
         self.restart_button = QPushButton("Restart")
@@ -2154,6 +2160,7 @@ class SettingsPage(QWidget):
         else:
             switches = {
                 "tile_attributes": self.tile_switch,
+                "video_duration": self.duration_switch,
                 "location_features": self.location_switch,
                 "confirm_delete": self.confirm_switch,
                 "auto_hide_controls": self.autohide_switch,

@@ -63,10 +63,8 @@ _PATHS = {
     '<path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
     "arrow-right-to-line": '<path d="M17 12H3"/><path d="m11 18 6-6-6-6"/><path d="M21 5v14"/>',
     "volume-off":'<path d="M11 5 6 9H3v6h3l5 4Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
-    "album": '<rect x="3" y="8" width="18" height="13" rx="2.5"/><path d="M6 4.5h12M8.5 1.5h7"/>'
-    '<circle cx="12" cy="14.5" r="2.3"/>',
-    "album-minus": '<rect x="3" y="8" width="18" height="13" rx="2.5"/><path d="M6 4.5h12M8.5 1.5h7"/>'
-    '<path d="M9 14.5h6"/>',
+    "album": '<path d="M6.5 3H19v18H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H19"/><path d="M11 3v8l2.5-2 2.5 2V3"/>',
+    "album-minus": '<path d="M6.5 3H19v18H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H19"/><path d="M8.5 9.5h6"/>',
     "heart": '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2'
     'A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
     "folder": '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4'
@@ -135,8 +133,8 @@ _PATHS = {
     '<path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     "trash": '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'
     '<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/>',
-    "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/>'
-    '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    "video-mark": '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21"/>',
+    "copy": '<rect x="8" y="3" width="12" height="15" rx="2.5"/><path d="M5 7v10a4 4 0 0 0 4 4h7"/>',
     "plus-circle": '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
     "rename": '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     "folder-open": '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4'

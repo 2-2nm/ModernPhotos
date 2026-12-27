@@ -97,7 +97,7 @@ class NavDelegate(QStyledItemDelegate):
 
     def _paint_row(self, painter: QPainter, option, index: QModelIndex) -> None:
         kind = index.data(KIND_ROLE)
-        width = self._tree.viewport().width()
+        width = max(self._tree.viewport().width(), self._tree.layout_width)
         if kind == "separator":
             if self._tree.compact:
                 y = option.rect.center().y()
@@ -105,7 +105,9 @@ class NavDelegate(QStyledItemDelegate):
             return
 
         row = QRect(0, option.rect.top() + 1, width, option.rect.height() - 2)
-        selected = bool(option.state & QStyle.StateFlag.State_Selected) and self._tree.highlight_visible
+        selected = (
+            bool(option.state & QStyle.StateFlag.State_Selected) or self._tree.holds_current(index)
+        ) and self._tree.highlight_visible
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
 
         painter.save()
@@ -142,8 +144,8 @@ class NavDelegate(QStyledItemDelegate):
             name = SECTION_ICONS.get(index.data(PATH_ROLE), "folder")
         else:
             name = ICON_NAMES.get(kind, "folder")
-        if compact:
-            icon_x = (self._tree.viewport().width() - 17) / 2
+        if compact:  # same place as when expanded, so nothing jumps
+            icon_x = left + NAV_ICON_X
         elif kind in INDENTED_KINDS:
             icon_x = left + FOLDER_ICON_X
         else:

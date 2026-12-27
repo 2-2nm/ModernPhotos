@@ -1,18 +1,21 @@
+from math import pi, sin
+
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from ...config import APP_TITLE
 from ..common.branding import logo_pixmap
-from ..common.icons import icon
-from ..common.motion import FrameAnimation, decelerate
+from ..common.icons import icon, themed_pixmap
+from ..common.motion import FrameAnimation, decelerate, make_animation
 from .. import skins
 from ..theme import theme
 from ..theme.preferences import prefs
 from .background import DEFAULT_CROP, BackgroundRenderer, background_pixmap, cached_image, crop_region, parse_crop
 from .metrics import (
-    COMPACT_WIDTH,
+    COMPACT_INNER_WIDTH,
     DEFAULT_EXPANDED_WIDTH,
+    HANDLE_GAP,
     HANDLE_WIDTH,
     MAX_EXPANDED_WIDTH,
     MIN_EXPANDED_WIDTH,
@@ -22,6 +25,10 @@ from .metrics import (
 )
 from .resize_handle import SidebarResizeHandle
 from .tree import NavTree
+
+
+MENU_SQUEEZE_MS = 800
+MENU_SQUEEZE_DEPTH = 0.80
 
 
 class SidebarCard(QFrame):
@@ -94,6 +101,11 @@ class SidebarCard(QFrame):
         painter.end()
 
 
+def compact_width() -> int:
+    left, _, right, _ = skins.metrics().sidebar_margins
+    return left + COMPACT_INNER_WIDTH + right
+
+
 class Sidebar(QWidget):
     width_changed = Signal(int)
     width_animation_started = Signal(int, int)  # start width, end width
@@ -125,6 +137,9 @@ class Sidebar(QWidget):
         self.menu_button.setToolTip("Navigation")
         self.menu_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.menu_button.clicked.connect(self.toggle_compact)
+        self._menu_squeeze = make_animation(self, MENU_SQUEEZE_MS, decelerate())
+        self._menu_squeeze.valueChanged.connect(self._on_menu_squeeze)
+        self._menu_squeeze.finished.connect(lambda: self.menu_button.setIcon(icon("menu")))
         self.logo_label = QLabel()
         self.logo_label.setObjectName("SidebarLogo")
         self.logo_label.setPixmap(logo_pixmap(26))
@@ -234,17 +249,18 @@ class Sidebar(QWidget):
     def _set_compact_visuals(self, compact: bool) -> None:
         self._compact_visuals = compact
         self._sync_brand()
-        left, _, right, _ = skins.metrics().sidebar_margins
-        inner = COMPACT_WIDTH - left - right - 2
-        side = (inner - 34) // 2 if compact else 12
-        self._header.setContentsMargins(side, 14, 0 if compact else 12, 2)
-        self._menu_row.setContentsMargins(side, 0, 0 if compact else 12, 0)
+        right = 0 if compact else 12
+        self._header.setContentsMargins(12, 14, right, 2)
+        self._menu_row.setContentsMargins(12, 0, right, 0)
 
     def apply_skin(self) -> None:
         self.layout().setContentsMargins(*skins.metrics().sidebar_margins)
         self._set_compact_visuals(self._compact_visuals)
+        if self._compact:
+            self.setFixedWidth(compact_width())
         self.card.update()
         self.tree.viewport().update()
+        self._position_handle()
 
     def expanded_width(self) -> int:
         return self._expanded_width
@@ -263,26 +279,13 @@ class Sidebar(QWidget):
             self.width_changed.emit(clamped)
 
     def _apply_drag_width(self, raw_width: int) -> None:
+        if self._compact:  # the collapsed rail has one width; only the menu button opens it
+            return
         self._auto_collapsed = False
         if self._width_animation is not None:
             self._width_animation.stop()
-        # Allow dragging out of compact mode once stretched past 115 px, or collapsing
-        # back into compact mode if dragged below 105 px.
-        if raw_width < 105:
-            if not self._compact:
-                self._compact = True
-                self.tree.actions_visible = False
-                self.tree.set_compact(True)
-                self._set_compact_visuals(True)
-            self.setFixedWidth(COMPACT_WIDTH)
-            return
-
+        self.tree.layout_width = 0
         target = max(MIN_EXPANDED_WIDTH, min(MAX_EXPANDED_WIDTH, raw_width))
-        if self._compact:
-            self._compact = False
-            self.tree.actions_visible = True
-            self.tree.set_compact(False)
-            self._set_compact_visuals(False)
         self._expanded_width = target
         self.setFixedWidth(target)
         self.tree.viewport().update()
@@ -297,8 +300,28 @@ class Sidebar(QWidget):
         self._sync_brand()
 
     def _position_handle(self) -> None:
-        self._handle.setGeometry(self.width() - HANDLE_WIDTH, 0, HANDLE_WIDTH, self.height())
+        """The grip sits just outside the card, on the window: a child of the sidebar would be clipped to it."""
+        host = self.parentWidget() or self
+        if self._handle.parentWidget() is not host:
+            self._handle.setParent(host)
+        card_right = self.width() - skins.metrics().sidebar_margins[2]
+        left = card_right + HANDLE_GAP + (0 if host is self else self.x())
+        top = 0 if host is self else self.y()
+        self._handle.setGeometry(left, top, HANDLE_WIDTH, self.height())
+        self._handle.setVisible(not self.isHidden() and not self._compact)
         self._handle.raise_()
+
+    def moveEvent(self, event) -> None:
+        super().moveEvent(event)
+        self._position_handle()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._position_handle()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._handle.hide()
 
     def set_auto_compact(self, narrow: bool) -> None:
         if narrow == self._narrow_window:
@@ -310,7 +333,24 @@ class Sidebar(QWidget):
         elif not narrow and self._auto_collapsed and self._compact:
             self.toggle_compact()
 
+    def _on_menu_squeeze(self, value: float) -> None:
+        """The hamburger's lines shrink from both ends towards the middle, then grow back."""
+        source = themed_pixmap("menu", "icon", 18)
+        size = source.deviceIndependentSize()
+        width = size.width() * (1.0 - MENU_SQUEEZE_DEPTH * sin(pi * min(1.0, max(0.0, value))))
+        frame = QPixmap(source.size())
+        frame.setDevicePixelRatio(source.devicePixelRatio())
+        frame.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(frame)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        target = QRectF((size.width() - width) / 2, 0.0, width, size.height())
+        painter.drawPixmap(target, source, QRectF(source.rect()))
+        painter.end()
+        self.menu_button.setIcon(QIcon(frame))
+
     def toggle_compact(self) -> None:
+        self._menu_squeeze.stop()
+        self._menu_squeeze.start()
         self._auto_collapsed = False
         self._compact = not self._compact
         if self._compact:
@@ -326,12 +366,15 @@ class Sidebar(QWidget):
             self._width_animation.stop()
             self._width_animation.deleteLater()
         start = self.width()
-        end = COMPACT_WIDTH if self._compact else self._expanded_width
+        end = compact_width() if self._compact else self._expanded_width
+        self.tree.layout_width = 0 if self._compact else self.tree.viewport().width() + end - start
+        self._position_handle()  # the grip goes away with the labels
         animation = FrameAnimation(self, SIDEBAR_DURATION, decelerate())
         animation.valueChanged.connect(lambda value: self.setFixedWidth(round(start + (end - start) * value)))
 
         def finished() -> None:
             self.setFixedWidth(end)
+            self.tree.layout_width = 0
             self.tree.actions_visible = not self._compact
             if not self._compact:
                 self._set_compact_visuals(False)

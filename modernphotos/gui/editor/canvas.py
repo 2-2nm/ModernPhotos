@@ -281,9 +281,11 @@ class EditCanvas(Zoomable, QWidget):
         self._grid.poke()
 
     def mouseDoubleClickEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self._pixmap is not None:
-            if self._handle_at(event.position()) is None:
-                self.double_tap(event.position())
+        if (event.button() == Qt.MouseButton.LeftButton and self._pixmap is not None
+                and self._handle_at(event.position()) is None):
+            self.double_tap(event.position())
+            return
+        self.mousePressEvent(event)  # a quick second grab of a crop handle
 
     def _scale(self) -> float:
         return self._shown()[0]

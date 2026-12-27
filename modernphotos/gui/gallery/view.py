@@ -3,7 +3,7 @@ from bisect import bisect_right
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date, datetime
-from math import ceil, exp
+from math import ceil, exp, pi, sin
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import (
@@ -83,11 +83,14 @@ CHECK_INSET = 8
 HEART_SIZE = 24
 BADGE_WIDTH = 34.0
 BADGE_HEIGHT = 18.0
+PULSE_SECONDS = 0.24
+PULSE_SHRINK = 0.06
+VIDEO_MARK_WIDTH = 28.0
+VIDEO_MARK_HEIGHT = 22.0
 BADGE_PADDING = 8.0
 BORDER_WIDTH = 2.0
 VIDEO_PLAY_MIN_SIDE = 72  # smaller tiles get no play button in the middle
 VIDEO_DURATION_MIN_WIDTH = 64  # narrower tiles get no length label
-VIDEO_FORMAT_MIN_WIDTH = 132  # narrower video tiles drop the format badge so it never meets the length label
 GROUP_BUTTON_HEIGHT = 24
 GROUP_BUTTON_PAD = 12
 GROUP_BUTTON_GAP = 14
@@ -204,6 +207,10 @@ def _format_group_day(day: date | None, today: date) -> str:
     return f"{day.day} {day:%b} {day.year}"
 
 
+def _format_range_day(day: date) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
 def _format_month_year(timestamp: float) -> str:
     try:
         moment = datetime.fromtimestamp(timestamp)
@@ -223,6 +230,7 @@ class GalleryView(QAbstractScrollArea):
         self._model: GalleryModel | None = None
         self._row_height = DEFAULT_ROW_HEIGHT
         self._square = False
+        self._visible_range = False
         self._tip = _TileTip()
         self._tip_index: int | None = None
         self._tip_pending: int | None = None
@@ -244,6 +252,12 @@ class GalleryView(QAbstractScrollArea):
         self._rail_key: tuple | None = None
         self._content_height = 0
         self._selected: set[int] = set()
+        self._selection_seen: set[int] = set()
+        self._pulses: dict[int, float] = {}
+        self._pulse_timer = QTimer(self)
+        self._pulse_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._pulse_timer.timeout.connect(self._pulse_tick)
+        self.selection_changed.connect(self._start_pulses)
         self._select_mode = False
         self._hover: int | None = None
         self._context_target: int | None = None
@@ -330,6 +344,16 @@ class GalleryView(QAbstractScrollArea):
 
     def row_height(self) -> int:
         return self._row_height
+
+    def visible_range(self) -> bool:
+        return self._visible_range
+
+    def set_visible_range(self, enabled: bool) -> None:
+        if enabled == self._visible_range:
+            return
+        self._visible_range = enabled
+        self._stop_scroll()
+        self._relayout(keep_scroll=True)
 
     def square(self) -> bool:
         return self._square
@@ -688,7 +712,39 @@ class GalleryView(QAbstractScrollArea):
                 self._gif_timer.start()
         self.viewport().update()
 
+    def _start_pulses(self) -> None:
+        added = self._selected - self._selection_seen
+        self._selection_seen = set(self._selected)
+        now = time.perf_counter()
+        for index in list(self._pulses):
+            if index not in self._selected:
+                del self._pulses[index]
+                self._update_tile(index)
+        self._pulses.update(dict.fromkeys(added, now))
+        if self._pulses:
+            self._pulse_timer.start(self._frame_interval_ms())
+
+    def _pulse_progress(self, index: int) -> float:
+        started = self._pulses.get(index)
+        if started is None:
+            return 1.0
+        return min(1.0, (time.perf_counter() - started) / PULSE_SECONDS)
+
+    def _update_tile(self, index: int) -> None:
+        if index < len(self._rects):
+            self.viewport().update(self._viewport_rect(index).adjusted(-3, -3, 3, 3))
+
+    def _pulse_tick(self) -> None:
+        for index in list(self._pulses):
+            self._update_tile(index)
+            if self._pulse_progress(index) >= 1.0:
+                del self._pulses[index]
+        if not self._pulses:
+            self._pulse_timer.stop()
+
     def _on_reset(self) -> None:
+        self._pulses.clear()
+        self._selection_seen.clear()
         keep_scroll = self._model is not None and self._model.take_soft_reset()
         self._selected.clear()
         self._hover = None
@@ -739,7 +795,12 @@ class GalleryView(QAbstractScrollArea):
         y = skins.metrics().grid_top_padding
         if self._model is not None and count:
             aspects = [self._model.aspect_for(self._model.item_at(row)) for row in range(count)]
-            for start, end, label in self._day_groups(count):
+            if self._range_active():
+                groups = [(0, count, "")]
+                y += HEADER_HEIGHT
+            else:
+                groups = self._day_groups(count)
+            for start, end, label in groups:
                 if label:
                     self._headers.append((y, label, end - start))
                     self._header_tops.append(y)
@@ -770,6 +831,30 @@ class GalleryView(QAbstractScrollArea):
         self._stop_all_gifs()  # tile sizes and positions changed: restart them for the new layout
         self._gif_timer.start()
         self.viewport().update()
+
+    def _range_active(self) -> bool:
+        return self._visible_range and self._model is not None and self._model.sort_mode().by_date
+
+    def _visible_range_text(self) -> str:
+        offset = self.verticalScrollBar().value()
+        top = offset + skins.metrics().grid_top_padding + HEADER_HEIGHT - 2
+        bottom = offset + self.viewport().height()
+        first = max(0, bisect_right(self._row_tops, top) - 1)
+        if self._rows[first].y + self._rows[first].height <= top:
+            first += 1
+        last = bisect_right(self._row_tops, bottom - 1)
+        days = [
+            day
+            for row in self._rows[first:last]
+            for index, _x, _width in row.tiles
+            if (day := _day_of(self._model.item_at(index).sort_time)) is not None
+        ]
+        if not days:
+            return ""
+        oldest, newest = min(days), max(days)
+        if oldest == newest:
+            return _format_range_day(oldest)
+        return f"{_format_range_day(oldest)} - {_format_range_day(newest)}"
 
     def _day_groups(self, count: int) -> list[tuple[int, int, str]]:
         model = self._model
@@ -1020,6 +1105,9 @@ class GalleryView(QAbstractScrollArea):
         self._model.set_wanted_rows(edge(first, 0), edge(last, -1), edge(dest_first, 0), edge(dest_last, -1))
 
     def _paint_sticky_header(self, painter: QPainter) -> None:
+        if self._range_active() and self._rows:
+            self._paint_range_header(painter)
+            return
         sticky = self._sticky_header()
         if sticky is None:
             return
@@ -1033,6 +1121,20 @@ class GalleryView(QAbstractScrollArea):
             sticky[0],
             sticky[1],
             self._group_button(position),
+        )
+        painter.restore()
+
+    def _paint_range_header(self, painter: QPainter) -> None:
+        metrics = skins.metrics()
+        x = metrics.grid_margin_left + HEADER_INSET
+        painter.save()
+        self._paint_background(painter, QRect(0, 0, self.viewport().width(), metrics.grid_top_padding + HEADER_HEIGHT - 2))
+        painter.setFont(self._font_variant("header"))
+        painter.setPen(_tone("text"))
+        painter.drawText(
+            QRect(x, metrics.grid_top_padding, max(0, self.viewport().width() - x - MARGIN_RIGHT), HEADER_HEIGHT),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            self._visible_range_text(),
         )
         painter.restore()
 
@@ -1147,7 +1249,7 @@ class GalleryView(QAbstractScrollArea):
     def _heart_rect(rect: QRect) -> QRect:
         return QRect(
             rect.right() - CHECK_INSET - HEART_SIZE + 1,
-            rect.top() + CHECK_INSET,
+            rect.bottom() - CHECK_INSET - HEART_SIZE + 1,
             HEART_SIZE,
             HEART_SIZE,
         )
@@ -1296,6 +1398,15 @@ class GalleryView(QAbstractScrollArea):
         selected = index in self._selected
         hovered = index == self._hover
         key = str(item.path)
+        pulse = self._pulse_progress(index)
+        if pulse < 1.0:
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            scale = 1.0 - PULSE_SHRINK * sin(pi * pulse)
+            center = rect.center()
+            painter.translate(center)
+            painter.scale(scale, scale)
+            painter.translate(-center)
         pixmap = self._gif_frames.get(key) or model.pixmap_for(item)
         tile = None
         exact = True
@@ -1328,14 +1439,13 @@ class GalleryView(QAbstractScrollArea):
             self._paint_hover_shade(painter, rect)
 
         badge = "NPI" if item.is_npi else item.format_label
-        narrow_video = item.is_video and rect.width() < VIDEO_FORMAT_MIN_WIDTH
-        format_shown = bool(badge) and bool(prefs().get("tile_attributes")) and not narrow_video
+        format_shown = bool(badge) and bool(prefs().get("tile_attributes")) and not item.is_video
         if format_shown:
             self._paint_badge(painter, rect, badge)
         if key in self._duplicates and not item.is_video:
             self._paint_duplicate_badge(painter, rect, badge if format_shown else "")
         if item.is_video:
-            self._paint_video_mark(painter, rect, item.duration)
+            self._paint_video_mark(painter, rect, item.duration, hovered or model.is_favorite(item), hovered or selected or self._select_mode)
         favorite = model.is_favorite(item)
         if hovered or favorite:
             heart = QRectF(self._heart_rect(rect.toRect()))
@@ -1349,11 +1459,13 @@ class GalleryView(QAbstractScrollArea):
                 stroke=2.0,
             )
         if hovered or selected or self._select_mode:
-            self._paint_check(painter, rect, selected)
+            self._paint_check(painter, rect, selected, pulse)
         if selected or index == self._context_target:
             self._paint_border(painter, rect, _tone("accent"), BORDER_WIDTH)
         elif self._keyboard and index == self._current and self.hasFocus():
             self._paint_border(painter, rect, _tone("accent"), 2.0)
+        if pulse < 1.0:
+            painter.restore()
 
     @staticmethod
     def _draw_source(painter: QPainter, rect: QRectF, source: QPixmap) -> None:
@@ -1488,8 +1600,15 @@ class GalleryView(QAbstractScrollArea):
         inset = width / 2
         painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), skins.metrics().tile_radius, skins.metrics().tile_radius)
 
-    def _paint_check(self, painter: QPainter, rect: QRectF, selected: bool) -> None:
+    def _paint_check(self, painter: QPainter, rect: QRectF, selected: bool, pulse: float = 1.0) -> None:
         circle = QRectF(self._check_rect(rect.toRect()))
+        painter.save()
+        if selected and pulse < 1.0:
+            t = pulse - 1.0
+            pop = 0.5 + 0.5 * (1.0 + 2.7 * t**3 + 1.7 * t**2)
+            painter.translate(circle.center())
+            painter.scale(pop, pop)
+            painter.translate(-circle.center())
         painter.setBrush(_tone("accent") if selected else QColor(0, 0, 0, 75))
         pen = QPen(_tone("accent") if selected else QColor("#ffffff"))
         pen.setWidthF(1.6)
@@ -1497,6 +1616,7 @@ class GalleryView(QAbstractScrollArea):
         painter.drawEllipse(circle.adjusted(1, 1, -1, -1))
         if selected:
             draw_icon(painter, "check", circle.adjusted(5, 5, -5, -5), _tone("on_accent"), stroke=3.0)
+        painter.restore()
 
     def _badge_pixmap(self, label: str) -> QPixmap:
         ratio = self.devicePixelRatioF()
@@ -1559,7 +1679,7 @@ class GalleryView(QAbstractScrollArea):
             return  # a tile this narrow has no room for it
         painter.drawPixmap(QPointF(x, rect.bottom() - BADGE_HEIGHT - 8), self._duplicate_badge_pixmap())
 
-    def _paint_video_mark(self, painter: QPainter, rect: QRectF, duration: float) -> None:
+    def _paint_video_mark(self, painter: QPainter, rect: QRectF, duration: float, heart_shown: bool, check_shown: bool) -> None:
         """What tells a video tile from a photo: a play button in the middle and the clip length."""
         if min(rect.width(), rect.height()) >= VIDEO_PLAY_MIN_SIDE:
             diameter = max(32.0, min(52.0, min(rect.width(), rect.height()) * 0.3))
@@ -1569,10 +1689,19 @@ class GalleryView(QAbstractScrollArea):
             inset = diameter * 0.3
             glyph = circle.adjusted(inset + diameter * 0.04, inset, -inset + diameter * 0.04, -inset)
             draw_icon(painter, "play", glyph, "#ffffff", filled=True, stroke=1.6)
-        if duration > 0 and rect.width() >= VIDEO_DURATION_MIN_WIDTH:
+        if rect.width() >= VIDEO_DURATION_MIN_WIDTH:
+            left = rect.left() + (CHECK_INSET + CHECK_SIZE + 6 if check_shown else 8)
+            mark = QRectF(left, rect.top() + 8, VIDEO_MARK_WIDTH, VIDEO_MARK_HEIGHT)
+            self._fill_rounded(painter, mark, BADGE_BACKGROUND, 6.0)
+            glyph = QRectF(0.0, 0.0, 16.0, 16.0)
+            glyph.moveCenter(mark.center())
+            draw_icon(painter, "video-mark", glyph, "#ffffff", stroke=1.8)
+        if duration > 0 and prefs().get("video_duration") and rect.width() >= VIDEO_DURATION_MIN_WIDTH:
             pixmap = self._badge_pixmap(format_duration(duration))
-            width = pixmap.deviceIndependentSize().width()
-            painter.drawPixmap(QPointF(rect.right() - width - 8, rect.bottom() - BADGE_HEIGHT - 8), pixmap)
+            right = rect.right() - (CHECK_INSET + HEART_SIZE + 6 if heart_shown else 8)
+            x = right - pixmap.deviceIndependentSize().width()
+            if x >= rect.left() + 4:
+                painter.drawPixmap(QPointF(x, rect.bottom() - BADGE_HEIGHT - 8), pixmap)
 
     # interaction
 
@@ -1684,19 +1813,17 @@ class GalleryView(QAbstractScrollArea):
         event.accept()
 
     def mouseDoubleClickEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            point = event.position().toPoint()
-            if self._in_timeline(point):
-                event.accept()
-                return
-            index = self._index_at(point)
-            if index is not None and self._zone_at(index, point) == "tile":
-                if self.is_selecting():
-                    self._current = index
-                    self.activated.emit(index)
-                event.accept()
-                return
-        super().mouseDoubleClickEvent(event)
+        # Qt reports a quick second press as a double-click: handle it as an ordinary press.
+        if event.button() != Qt.MouseButton.LeftButton:
+            super().mouseDoubleClickEvent(event)
+            return
+        point = event.position().toPoint()
+        index = self._index_at(point)
+        modified = event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        if index is not None and not self.is_selecting() and not modified and self._zone_at(index, point) == "tile":
+            event.accept()  # the first click has already opened this item
+            return
+        self.mousePressEvent(event)
 
     def contextMenuEvent(self, event) -> None:
         if self._model is None:

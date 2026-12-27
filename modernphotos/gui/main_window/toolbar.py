@@ -85,7 +85,8 @@ class ToolbarMixin:
         self._set_button_menu(filter_button, self._build_filter_menu())
         toolbar.addWidget(filter_button)
 
-        layout_button = self._tool_button("layout", "Thumbnail size", menu=True)
+        layout_button = self._tool_button(self._layout_icon_name(), "Thumbnail size", menu=True)
+        self._layout_button = layout_button
         self._set_button_menu(layout_button, self._build_size_menu())
         toolbar.addWidget(layout_button)
 
@@ -208,6 +209,9 @@ class ToolbarMixin:
 
         return self._exclusive_menu(entries, self._model.kind_filter(), apply_kind)
 
+    def _layout_icon_name(self) -> str:
+        return "layout-square" if self._view.square() else "layout"
+
     def _build_size_menu(self) -> QMenu:
         current = min(ROW_PRESETS, key=lambda preset: abs(preset[1] - self._view.row_height()))[1]
         glyphs = {"Small": "size-small", "Medium": "size-medium", "Large": "size-large"}
@@ -218,7 +222,15 @@ class ToolbarMixin:
         menu.addSeparator()
         size_actions = self._add_choice_group(menu, entries, current, self._set_row_height)
 
+        menu.addSeparator()
+        headers = [("Daily", False, "calendar"), ("Visible range", True, "calendar")]
+        header_actions = self._add_choice_group(menu, headers, self._view.visible_range(), self._set_visible_range)
+
         def refresh_checks() -> None:
+            by_date = self._model.sort_mode().by_date
+            for action, enabled in header_actions:
+                action.setChecked(enabled == self._view.visible_range())
+                action.setEnabled(by_date)
             nearest = min(ROW_PRESETS, key=lambda preset: abs(preset[1] - self._view.row_height()))[1]
             for action, height in size_actions:
                 action.setChecked(height == nearest)

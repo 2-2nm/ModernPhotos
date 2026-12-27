@@ -16,6 +16,7 @@ DEFAULTS: dict[str, object] = {
     "accent_recent": "",
     "accent_custom": "",
     "tile_attributes": True,
+    "video_duration": True,
     "location_features": False,
     "confirm_delete": True,
     "mouse_wheel": "zoom",  # zoom | navigate

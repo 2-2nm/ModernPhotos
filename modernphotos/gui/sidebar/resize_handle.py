@@ -11,8 +11,11 @@ if TYPE_CHECKING:
     from .panel import Sidebar
 
 
+GRIP_HEIGHT = 14
+
+
 class SidebarResizeHandle(QWidget):
-    """Draggable right-edge grip that lets the user stretch the sidebar width."""
+    """Draggable grip beside the sidebar's right edge that lets the user stretch its width."""
 
     def __init__(self, sidebar: "Sidebar"):
         super().__init__(sidebar)
@@ -70,8 +73,13 @@ class SidebarResizeHandle(QWidget):
         super().mouseDoubleClickEvent(event)
 
     def paintEvent(self, event) -> None:
-        if not (self._hovered or self._dragging):
-            return
         painter = QPainter(self)
+        active = self._hovered or self._dragging
         color = tone("splitter_drag" if self._dragging else "splitter_idle")
-        painter.fillRect(self.width() - 2, 10, 2, max(0, self.height() - 20), color)
+        if active:
+            painter.fillRect(0, 10, 2, max(0, self.height() - 20), color)
+        # The grip that is always there, so it shows the sidebar can be resized
+        grip = color if active else tone("text_muted")
+        top = (self.height() - GRIP_HEIGHT) // 2
+        for x in (1, 4):
+            painter.fillRect(x, top, 1, GRIP_HEIGHT, grip)

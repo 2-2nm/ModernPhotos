@@ -243,6 +243,11 @@ class NavMotionMixin:
         item = self.currentItem()
         if self._no_highlight or self._highlight_hidden or item is None or not item.isSelected():
             return
+        if self.compact:  # a row that lives in a flyout lights its section's icon
+            while item.parent() is not None:
+                item = item.parent()
+                if item.data(0, KIND_ROLE) == "section":
+                    break
         if item.data(0, KIND_ROLE) in ("separator", "placeholder"):
             return
         rect = self.visualItemRect(item)

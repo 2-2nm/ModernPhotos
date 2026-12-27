@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from ..common.icons import icon
 from ..common.motion import AnimatedMenu, FrameAnimation, SmoothWheelMixin, add_danger_action, decelerate, make_animation
 from .children_loader import ChildrenSignals
+from .flyout import NavFlyout
 from .metrics import (
     ACTION_ZONE,
     EXPANDABLE_KINDS,
@@ -78,7 +79,10 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
         self.setObjectName("NavTree")
         self.compact = False
         self.actions_visible = True  # chevrons and the "This PC" add-folder button
+        self.layout_width = 0  # the width rows are laid out for while the sidebar is still widening
         self.counts: dict[str, int] = {}
+        self._flyout: NavFlyout | None = None
+        self._open_sections: set[str] = set()  # to reopen when the rail is expanded again
         self.setHeaderHidden(True)
         self.setRootIsDecorated(False)
         self.setIndentation(INDENT)
@@ -266,11 +270,62 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
 
     def set_compact(self, compact: bool) -> None:
         self._finish_snap()
+        self.close_flyout()
+        changed = compact != self.compact
         self.compact = compact
-        if compact:
-            self._folders.setExpanded(True)
+        self.setAutoScroll(not compact)  # scrolling to the current row would reopen its section
+        if changed:
+            self._suppress_motion += 1
+            if compact:
+                self._open_sections = set()
+                self._close_sections()
+            else:
+                self._reopen_sections()
+            self._suppress_motion -= 1
         self.sync_section_visibility()
         self.viewport().update()
+
+    # collapsed rail: sections open beside it instead of inside it
+
+    def _sections(self) -> list[QTreeWidgetItem]:
+        return [self._albums, self._folders, self._date, self._places]
+
+    def _close_sections(self) -> None:
+        for section in self._sections():
+            if section.isExpanded():
+                self._open_sections.add(section.data(0, PATH_ROLE))
+                section.setExpanded(False)
+
+    def _reopen_sections(self) -> None:
+        for section in self._sections():
+            if section.data(0, PATH_ROLE) in self._open_sections:
+                section.setExpanded(True)
+        parent = self.currentItem().parent() if self.currentItem() is not None else None
+        while parent is not None:
+            parent.setExpanded(True)
+            parent = parent.parent()
+
+    def holds_current(self, index: QModelIndex) -> bool:
+        """In the rail, a section icon is lit while the shown photos come from inside it."""
+        item = self.itemFromIndex(index)
+        if not self.compact or item is None or item.data(0, KIND_ROLE) != "section":
+            return False
+        node = self.currentItem()
+        while node is not None and node is not item:
+            node = node.parent()
+        return node is item
+
+    def open_flyout(self, section: QTreeWidgetItem) -> None:
+        self.close_flyout()
+        self._populate(section)
+        self._flyout = NavFlyout(self, section)
+        self._flyout.popup(self.visualItemRect(section))
+
+    def close_flyout(self) -> None:
+        if self._flyout is not None:
+            flyout, self._flyout = self._flyout, None
+            flyout.close()
+            flyout.deleteLater()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -301,6 +356,9 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
         if kind in ("separator", "placeholder"):
             return
         if kind == "section":
+            if self.compact:
+                self.open_flyout(item)
+                return
             if usable and item.data(0, PATH_ROLE) == "section:folders":
                 if item.childCount() == 0 or self._in_add_zone(point):
                     self.add_folder_requested.emit()
@@ -361,14 +419,16 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
 
     def _show_menu(self, position: QPoint) -> None:
         item = self.itemAt(position)
-        if item is None:
-            return
+        if item is not None:
+            self.show_item_menu(item, self.viewport().mapToGlobal(position))
+
+    def show_item_menu(self, item: QTreeWidgetItem, where: QPoint) -> None:
         if item.data(0, KIND_ROLE) == "section":
             if item.data(0, PATH_ROLE) != "section:folders":
                 return
             menu = AnimatedMenu(self)
             add_folder = menu.addAction(icon("add-folder"), "Add folder")
-            if menu.exec(self.viewport().mapToGlobal(position)) is add_folder:
+            if menu.exec(where) is add_folder:
                 self.add_folder_requested.emit()
             menu.deleteLater()
             return
@@ -377,7 +437,7 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
             rename = menu.addAction(icon("rename"), "Rename")
             menu.addSeparator()
             delete = add_danger_action(menu, "Delete album", "trash")
-            chosen = menu.exec(self.viewport().mapToGlobal(position))
+            chosen = menu.exec(where)
             menu.deleteLater()
             name = item.data(0, SCOPE_ROLE).name
             if chosen is rename:
@@ -405,9 +465,11 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
         menu.addSeparator()
         delete = add_danger_action(menu, "Delete folder", "trash")
 
-        chosen = menu.exec(self.viewport().mapToGlobal(position))
+        chosen = menu.exec(where)
         key = "delete" if chosen is delete else keys.get(chosen)
         menu.deleteLater()
+        if key is not None:
+            self.close_flyout()
         if key == "remove":
             self.remove_folder_requested.emit(folder)
         elif key is not None:

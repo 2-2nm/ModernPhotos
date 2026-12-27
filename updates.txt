@@ -5,14 +5,18 @@
 
 ──┤ MODERN PHOTOS ├───────────────────────────────────────────────────────────
 Date   :
-Version: 1.1.7.01.27
+Version: 1.1.17.01.27
 ──────────────────────────────────────────────────────────────────────────────
 
 # Notes
-- 
+- this update focuses on polishing the UI/UX for both skins
 
 # New feature
 - bringing back Legacy UI/UX skin (identical to windows photos)
+- "Visible range" date header: shows the dates of the thumbnails on screen,
+  switch between it and "Daily" in the thumbnail size menu
+- setting to show or hide the duration on video thumbnails
+  (Settings > Video)
 
 # Bug Fix/Improvement
 
@@ -21,11 +25,26 @@ Version: 1.1.7.01.27
   and the maximize button or taskbar icon getting out of sync
   (only happens when auto hide taskbar is on)
 
+## Sidebar
+- icons now stay in place when the sidebar collapses or expands
+- the collapsed sidebar has a fixed width, use the menu button to expand it
+- dragging the sidebar edge now stops at the minimum width instead of
+  collapsing it
+
+## Animations
+- selecting a photo is now animated: the check mark pops and the thumbnail
+  shrinks for a moment
+- the sidebar navigation button is animated, and a grip on the sidebar
+  edge shows that it can be resized
+- the flyout and its folders drop down when opened
+
 ## Icons
-- bunch of icon changes across settings tab, main window, sidebar and
+- bunch of icon changes across settings tab, main window, sidebar, thumbnails and
   right click on thumbnail
 
 ## Others
+- fixed clicks being ignored for a moment after clicking a thumbnail
+  or a crop handle 
 - several small bug fixes
 
 ───────────────────────────────── ·  ·  · ────────────────────────────────────
@@ -88,9 +107,8 @@ Version: 1.0.4.12.26 (Source only)
 
 ## Settings
 - fixed the stutter when a FAQ answer opens or closes
-- About: added "What's new", updated the descriptions, added SQLite, PyAV and
-  PyInstaller to the third party list, and websites can now be clicked to open
-  in your browser
+- About: added "What's new", updated the descriptions in the third party 
+  list, and websites can now be clicked to open in your browser
 
 ## Photo viewer
 - fixed the "<" button when Info is open: the 20% hover area now starts
