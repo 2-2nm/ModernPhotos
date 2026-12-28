@@ -78,6 +78,7 @@ echo [3/4] Building %APP_NAME% (this takes a few minutes)...
     --icon "modernphotos\assets\modern-photos.ico" ^
     --add-data "modernphotos\assets\fonts;modernphotos\assets\fonts" ^
     --add-data "modernphotos\assets\icon.png;modernphotos\assets" ^
+    --add-data "modernphotos\assets\icon-winter.png;modernphotos\assets" ^
     --add-data "modernphotos\assets\modern-photos.ico;modernphotos\assets" ^
     --add-data "updates.txt;." ^
     --copy-metadata PySide6 --copy-metadata Pillow --copy-metadata pillow-heif --copy-metadata Send2Trash ^

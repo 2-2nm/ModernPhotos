@@ -6,7 +6,7 @@
 
 A fast, modern photo and video gallery, inspired by the Windows Photos app but with a fresher look.
 
-**Current version: 1.2.25.01.27** · [Download](https://github.com/2-2nm/ModernPhotos/releases/latest) · [What's new](updates.txt)
+**Current version: 1.2.26.01.27** · [Download](https://github.com/2-2nm/ModernPhotos/releases/latest) · [What's new](updates.txt)
 
 <details open>
 <summary><b>❄️ Winter</b></summary>
