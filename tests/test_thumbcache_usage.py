@@ -15,6 +15,14 @@ class ThumbnailCacheUsageTests(unittest.TestCase):
     def test_empty_cache(self):
         self.assertEqual(self.cache.usage(), (0, 0))
 
+    def test_a_second_connection_can_write_while_the_first_is_open(self):
+        # the app is open and a photo is opened from the file manager
+        other = ThumbnailCache(Path(self._tmp.name) / "thumbs.db")
+        self.addCleanup(other.close)
+        self.cache.put("a.jpg", 1, 10, b"x")
+        other.put("b.jpg", 1, 10, b"y")
+        self.assertEqual(self.cache.get("b.jpg", 1, 10), b"y")
+
     def test_counts_thumbnails_and_their_bytes(self):
         self.cache.put("a.jpg", 1, 10, b"x" * 100)
         self.cache.put("b.jpg", 1, 10, b"y" * 250)

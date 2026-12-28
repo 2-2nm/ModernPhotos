@@ -31,6 +31,15 @@ MENU_SQUEEZE_MS = 800
 MENU_SQUEEZE_DEPTH = 0.80
 
 
+class _BrandLogoLabel(QLabel):
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        skins.current().paint_sidebar_logo(painter, QRectF(self.rect()))
+        painter.end()
+
+
 class SidebarCard(QFrame):
     """The floating sidebar panel; optionally shows a dimmed picture behind its contents."""
 
@@ -76,7 +85,12 @@ class SidebarCard(QFrame):
     def paintEvent(self, event) -> None:
         super().paintEvent(event)  # the themed fill and border
         picture = self._picture
+        compact = getattr(self.parentWidget(), "_compact_visuals", False)
         if picture is None or picture.isNull():
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            skins.current().paint_sidebar_card(painter, QRectF(self.rect()), theme.palette(), compact)
+            painter.end()
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -98,6 +112,8 @@ class SidebarCard(QFrame):
             color.setAlphaF(alpha)
             gradient.setColorAt(position, color)
         painter.fillRect(inner, gradient)
+        painter.setClipping(False)
+        skins.current().paint_sidebar_card(painter, QRectF(self.rect()), theme.palette(), compact)
         painter.end()
 
 
@@ -140,9 +156,9 @@ class Sidebar(QWidget):
         self._menu_squeeze = make_animation(self, MENU_SQUEEZE_MS, decelerate())
         self._menu_squeeze.valueChanged.connect(self._on_menu_squeeze)
         self._menu_squeeze.finished.connect(lambda: self.menu_button.setIcon(icon("menu")))
-        self.logo_label = QLabel()
+        self.logo_label = _BrandLogoLabel()
         self.logo_label.setObjectName("SidebarLogo")
-        self.logo_label.setPixmap(logo_pixmap(26))
+        self.logo_label.setPixmap(logo_pixmap(26, skins.current().logo_file))
         self.logo_label.setFixedSize(QSize(34, 34))
         self.logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.title_label = QLabel(APP_TITLE)
@@ -169,8 +185,12 @@ class Sidebar(QWidget):
         card_layout.setSpacing(0)
         card_layout.addLayout(self._header)
         card_layout.addLayout(self._menu_row)
-        card_layout.addSpacing(4)
+        self._menu_gap = QWidget()
+        self._footer = QWidget()
+        card_layout.addWidget(self._menu_gap)
         card_layout.addLayout(tree_row, 1)
+        card_layout.addWidget(self._footer)
+        self._apply_skin_spacing()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*skins.metrics().sidebar_margins)
@@ -248,17 +268,30 @@ class Sidebar(QWidget):
 
     def _set_compact_visuals(self, compact: bool) -> None:
         self._compact_visuals = compact
+        self._apply_skin_spacing()
+        # a skin paints differently when collapsed: repaint the whole card, not only the parts that moved
+        self.card.update()
         self._sync_brand()
         right = 0 if compact else 12
         self._header.setContentsMargins(12, 14, right, 2)
         self._menu_row.setContentsMargins(12, 0, right, 0)
 
+    def _apply_skin_spacing(self) -> None:
+        skin = skins.current()
+        self.logo_label.setPixmap(logo_pixmap(26, skin.logo_file))
+        self._menu_gap.setFixedHeight(skin.sidebar_menu_gap)
+        # no footer in the collapsed sidebar (no artwork there) or in a low window
+        roomy = not getattr(self, "_compact_visuals", False) and self.height() >= 520
+        self._footer.setFixedHeight(skin.sidebar_footer if roomy else 0)
+
     def apply_skin(self) -> None:
         self.layout().setContentsMargins(*skins.metrics().sidebar_margins)
+        self._apply_skin_spacing()
         self._set_compact_visuals(self._compact_visuals)
         if self._compact:
             self.setFixedWidth(compact_width())
         self.card.update()
+        self.logo_label.update()
         self.tree.viewport().update()
         self._position_handle()
 
@@ -296,6 +329,7 @@ class Sidebar(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._apply_skin_spacing()  # the footer depends on the height
         self._position_handle()
         self._sync_brand()
 

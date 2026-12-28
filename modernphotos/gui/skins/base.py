@@ -25,10 +25,15 @@ class Skin:
     metrics: Metrics
     title_height: int
     toolbar_height: int
+    sidebar_menu_gap = 4  # between the menu button and the navigation list
+    sidebar_footer = 0  # kept free under the list (for artwork painted on the sidebar card)
     show_sidebar_brand = True
     show_toolbar_settings = True
     nav_highlight = "nav_active_bg"
     nav_accent_text = True
+    logo_file = "icon.png"  # sidebar logo, in assets/
+    title_icon_color = None  # title pill icon; None follows the theme
+    settings_nav_accent_text = False
     page_tone = "chrome"
     dark_colors: dict = {}
     light_colors: dict = {}
@@ -69,4 +74,41 @@ class Skin:
         pass
 
     def paint_nav_marker(self, painter, top: float, height: float, color) -> None:
+        pass
+
+    def paint_sidebar_card(self, painter, rect, palette, compact: bool = False) -> None:
+        pass
+
+    def paint_sidebar_logo(self, painter, target) -> None:
+        pass
+
+    def paint_top_bar_decorations(self, painter, bar, palette) -> None:
+        pass
+
+    def paint_top_bar_background(self, painter, bar, palette) -> None:
+        pass
+
+    def paint_gallery_background(self, painter, rect, palette) -> None:
+        pass
+
+    def paint_gallery_overlay(self, painter, rect, palette) -> None:
+        pass
+
+    def paint_settings_card(self, painter, rect, palette, index: int = 0) -> None:
+        pass
+
+    def paint_settings_nav_card(self, painter, rect, palette) -> None:
+        pass
+
+    def paint_settings_nav_marker(self, painter, pill_rect, palette) -> None:
+        pass
+
+    def paint_switch(self, painter, rect, position: float, off_color) -> bool:
+        """Draw an On/Off switch (position 0 = off, 1 = on); False keeps the standard one."""
+        return False
+
+    def paint_settings_slider(self, painter, slider, palette) -> bool:
+        return False
+
+    def paint_settings_page_decorations(self, painter, overlay, page, palette) -> None:
         pass

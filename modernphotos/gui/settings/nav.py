@@ -47,11 +47,14 @@ class NavItem(QAbstractButton):
             painter.setBrush(fill)
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(0, 2, 0, -2), 6, 6)
         icon_x = (self.width() - ICON_SIZE) / 2 if self.compact else 14
+        active_fg = self.isChecked() and skins.current().settings_nav_accent_text
+        fg_color = QColor(p.nav_active_fg if active_fg else p.icon)
+        text_color = QColor(p.nav_active_fg if active_fg else p.text)
         icon_rect = QRectF(icon_x, (self.height() - ICON_SIZE) / 2, ICON_SIZE, ICON_SIZE)
-        draw_icon(painter, self._glyph, icon_rect, QColor(p.icon), stroke=1.6)
+        draw_icon(painter, self._glyph, icon_rect, fg_color, stroke=1.6)
         if self.compact:
             return
-        painter.setPen(QColor(p.text))
+        painter.setPen(text_color)
         painter.setFont(self.font())
         text_rect = QRectF(44, 0, self.width() - 52, self.height())
         painter.drawText(
@@ -137,5 +140,8 @@ class NavList(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(skins.current().category_fills(p)[1])
         painter.drawRoundedRect(pill, 6, 6)
-        painter.setBrush(QColor(p.accent))
-        painter.drawRoundedRect(QRectF(0, pill.center().y() - 8, 3, 16), 1.5, 1.5)
+        if skins.current().settings_nav_accent_text:
+            skins.current().paint_settings_nav_marker(painter, pill, p)
+        else:
+            painter.setBrush(QColor(p.accent))
+            painter.drawRoundedRect(QRectF(0, pill.center().y() - 8, 3, 16), 1.5, 1.5)

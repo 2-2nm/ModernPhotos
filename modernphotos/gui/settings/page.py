@@ -302,6 +302,8 @@ class ToggleSwitch(QAbstractButton):
         rect = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
         radius = rect.height() / 2
         t = self._position
+        if skins.current().paint_switch(painter, rect, t, _tone("switch_off_border")):
+            return
         painter.setPen(Qt.PenStyle.NoPen)
         if t > 0.0:
             fill = _tone("accent")
@@ -1355,6 +1357,48 @@ class _LevelControl(QWidget):
         self.value_label.setText(SIMILAR_LEVELS[max(0, min(len(SIMILAR_LEVELS) - 1, value))])
 
 
+class _SettingsOverlay(QWidget):
+    """Transparent decoration layer painted over SettingsPage (e.g. Winter snow caps & festive art)."""
+
+    def __init__(self, page: "SettingsPage"):
+        super().__init__(page)
+        self._page = page
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+
+    def paintEvent(self, event) -> None:
+        skin = skins.current()
+        if skin.id != "winter":
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        palette = theme.palette()
+        # Snow cap over the left category nav list card
+        nav_card = self._page._nav_card
+        if nav_card.isVisible():
+            pos = nav_card.mapTo(self._page, QPoint(0, 0))
+            skin.paint_settings_nav_card(painter, QRectF(pos.x(), pos.y(), nav_card.width(), nav_card.height()), palette)
+        # Snow caps over visible setting cards inside the scroll viewport
+        vp = self._page._scroll.viewport()
+        vp_rect = QRectF(vp.mapTo(self._page, QPoint(0, 0)), vp.size())
+        fade = max(1.0, float(self._page._scroll.fade_height()))
+        painter.save()
+        painter.setClipRect(vp_rect.adjusted(-16, -24, 32, 0))
+        for index, card in enumerate(self._page.findChildren(QFrame, "SettingCard")):
+            if card.isVisible():
+                pos = card.mapTo(self._page, QPoint(0, 0))
+                card_rect = QRectF(pos.x(), pos.y(), card.width(), card.height())
+                if card_rect.bottom() >= vp_rect.top() - 40 and card_rect.top() <= vp_rect.bottom() + 40:
+                    # the snow fades together with its card at the top and bottom of the column
+                    strength = min(1.0, (card_rect.center().y() - vp_rect.top()) / fade,
+                                   (vp_rect.bottom() - card_rect.center().y()) / fade)
+                    painter.setOpacity(max(0.0, strength))
+                    skin.paint_settings_card(painter, card_rect, palette, index)
+        painter.restore()
+        skin.paint_settings_page_decorations(painter, self, self._page, palette)
+        painter.end()
+
+
 class SettingsPage(QWidget):
     """Category list on the left; on the right ONE long column with every category, one under the other.
 
@@ -1398,7 +1442,13 @@ class SettingsPage(QWidget):
             self._nav_list.add_item(key, glyph, label)
         self._nav_list.selected.connect(self.show_category)
         self._nav_items = self._nav_list.items
-        nav_layout.addWidget(self._nav_list)
+        self._nav_card = QFrame()
+        self._nav_card.setObjectName("SettingsNavCard")
+        nav_card_layout = QVBoxLayout(self._nav_card)
+        nav_card_layout.setContentsMargins(6, 10, 6, 10)
+        nav_card_layout.setSpacing(0)
+        nav_card_layout.addWidget(self._nav_list)
+        nav_layout.addWidget(self._nav_card)
         nav_layout.addStretch(1)
         root.addWidget(self._nav)
 
@@ -1428,11 +1478,11 @@ class SettingsPage(QWidget):
         self._begin_page("personalization")
         self.theme_dropdown = Dropdown(THEME_OPTIONS, p.get("theme"))
         self.theme_dropdown.value_changed.connect(lambda value: p.set("theme", value))
-        self._card("moon", "Customize theme", "Choose a color theme to give Modern Photos more personality", self.theme_dropdown)
+        self._theme_card = self._card("moon", "Customize theme", "Choose a color theme to give Modern Photos more personality", self.theme_dropdown)
 
         self.skin_dropdown = Dropdown(SKIN_OPTIONS, p.get("skin"))
         self.skin_dropdown.value_changed.connect(lambda value: p.set("skin", value))
-        self._card("brush", "Skin", "Change the layout of the main window; features and icons stay the same", self.skin_dropdown)
+        self._skin_card = self._card("brush", "Skin", "Change the layout of the main window; features and icons stay the same", self.skin_dropdown)
 
         self.accent_card = AccentCard()
         self._column.addWidget(self.accent_card)
@@ -1691,6 +1741,14 @@ class SettingsPage(QWidget):
         self.about = AboutCard()
         self._column.addWidget(self.about)
         self._add_update_cards()
+        self.report_bug_button = QPushButton("Report a bug")
+        self.report_bug_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.report_bug_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(updater.ISSUES_PAGE)))
+        self.report_bug_card = self._card(
+            "bug", "Report a bug",
+            "Open GitHub Issues in your default browser. Make sure you're on the latest version, as bugs are often already fixed there",
+            self.report_bug_button,
+        )
         self._add_whats_new()
         self._section("About Modern Photos", gap=16)
         for glyph, title, text in ABOUT_APP:
@@ -1721,6 +1779,9 @@ class SettingsPage(QWidget):
         self._nav_list.set_current(CATEGORIES[0][0], animate=False)
         p.changed.connect(self._sync_from_prefs)
 
+        # Created last and kept on top, so no card or the category list can cover the snow
+        self._winter_overlay = _SettingsOverlay(self)
+
     # the category list is centred on the sidebar (the tall card on the left of the window), not on this page
 
     def set_center_reference(self, widget: QWidget) -> None:
@@ -1732,7 +1793,7 @@ class SettingsPage(QWidget):
         self._place_nav()
 
     def eventFilter(self, watched, event) -> bool:
-        if watched is self._center_ref and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+        if watched is getattr(self, "_center_ref", None) and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
             self._place_nav()
         elif event.type() == QEvent.Type.Resize and any(watched is page for page in self._pages.values()):
             self._request_layout()  # a card opened or closed: the section changed height
@@ -1744,6 +1805,10 @@ class SettingsPage(QWidget):
         self._nav.setFixedWidth(NAV_COMPACT_WIDTH if compact else NAV_WIDTH)
         self._nav_list.set_compact(compact)
         self._place_nav()
+        if hasattr(self, "_winter_overlay"):
+            self._winter_overlay.setGeometry(self.rect())
+            self._winter_overlay.raise_()
+            self._winter_overlay.update()
 
     def _place_nav(self) -> None:
         height = self._nav_list.sizeHint().height()
@@ -1811,6 +1876,8 @@ class SettingsPage(QWidget):
         bottom = max(bottom, self._scroll.fade_height())  # the end of the last section can leave the bottom dimming
         self._body_layout.setContentsMargins(32, top, 32, bottom)
         self._body_layout.activate()  # the sections moved: read their new positions
+        if hasattr(self, "_winter_overlay"):
+            self._winter_overlay.update()
         self._on_scrolled(self._scroll.verticalScrollBar().value())
 
     def _follow_card(self) -> None:
@@ -1846,6 +1913,8 @@ class SettingsPage(QWidget):
         self._navigating = False
 
     def _on_scrolled(self, value: int) -> None:
+        if hasattr(self, "_winter_overlay"):
+            self._winter_overlay.update()
         """Highlight the category that is on the middle line."""
         if self._navigating or not self._pages:
             return
@@ -1884,6 +1953,20 @@ class SettingsPage(QWidget):
         # lay the sections out right now, not on the next event-loop turn: otherwise the first frame is painted
         # with the initial 0 top margin and the content jumps down a few ms later
         self._layout_sections()
+        self.apply_skin()
+
+    def apply_skin(self) -> None:
+        spacing = 14 if skins.current().id == "winter" else 2
+        for widget in self._pages.values():
+            for inner in widget.findChildren(QWidget, "SettingsBody"):
+                lay = inner.layout()
+                if isinstance(lay, QVBoxLayout):
+                    lay.setSpacing(spacing)
+        if hasattr(self, "_winter_overlay"):
+            self._winter_overlay.setGeometry(self.rect())
+            self._winter_overlay.raise_()
+            self._winter_overlay.update()
+        self._nav_list.update()
 
     def _begin_page(self, key: str) -> None:
         """Start a category: a title, then its cards, as one section of the long column."""
@@ -1896,6 +1979,8 @@ class SettingsPage(QWidget):
         self._column.setSpacing(2)
         title = QLabel(label)
         title.setObjectName("SettingsPageTitle")
+        if key == "personalization":
+            self._personalization_title = title
         self._column.addWidget(title)
         self._column.addSpacing(10)
 
@@ -1935,7 +2020,7 @@ class SettingsPage(QWidget):
         self.auto_update_switch = SwitchRow(prefs().get("update_auto_check"))
         self.auto_update_switch.switch.toggled.connect(lambda on: prefs().set("update_auto_check", on))
         self._card(
-            "info", "Check for updates automatically",
+            "cloud-download", "Check for updates automatically",
             "Once a day when the app starts. Nothing is installed without asking you", self.auto_update_switch,
         )
 

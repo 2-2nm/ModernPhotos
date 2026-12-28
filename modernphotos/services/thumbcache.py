@@ -4,14 +4,14 @@ from pathlib import Path
 
 from ..filesystem import is_under, root_keys
 
-COMMIT_INTERVAL = 32
-
 
 class ThumbnailCache:
     def __init__(self, database: Path):
         self._lock = threading.Lock()
-        self._pending = 0
-        self._connection = sqlite3.connect(database, check_same_thread=False)
+        # Autocommit: the gallery and the file-manager viewer each open this database, so a write
+        # transaction must never stay open (it would lock the other one out).
+        self._connection = sqlite3.connect(database, timeout=10.0, check_same_thread=False, isolation_level=None)
+        self._connection.execute("PRAGMA busy_timeout=5000")
         self._connection.execute("PRAGMA journal_mode=WAL")
         self._connection.execute("PRAGMA synchronous=NORMAL")
         self._connection.execute(
@@ -19,7 +19,6 @@ class ThumbnailCache:
             "path TEXT PRIMARY KEY, mtime_ns INTEGER NOT NULL, "
             "size INTEGER NOT NULL, data BLOB NOT NULL)"
         )
-        self._connection.commit()
 
     def get(self, path: str, mtime_ns: int, size: int) -> bytes | None:
         with self._lock:
@@ -35,10 +34,6 @@ class ThumbnailCache:
                 "INSERT OR REPLACE INTO thumbnails VALUES (?, ?, ?, ?)",
                 (path, mtime_ns, size, data),
             )
-            self._pending += 1
-            if self._pending >= COMMIT_INTERVAL:
-                self._connection.commit()
-                self._pending = 0
 
     def prune(self, roots: list[Path], present: set[str]) -> int:
         """Forget thumbnails of photos under `roots` that are gone from disk; returns how many.
@@ -59,10 +54,9 @@ class ThumbnailCache:
             if is_under(key, keys) and not Path(key).exists():
                 stale.append((key,))
         if stale:
-            with self._lock:
+            with self._lock, self._connection:  # one transaction for the whole batch
+                self._connection.execute("BEGIN")
                 self._connection.executemany("DELETE FROM thumbnails WHERE path = ?", stale)
-                self._connection.commit()
-                self._pending = 0
         return len(stale)
 
     def usage(self) -> tuple[int, int]:
@@ -74,19 +68,11 @@ class ThumbnailCache:
             ).fetchone()
         return int(count), int(size)
 
-    def flush(self) -> None:
-        with self._lock:
-            self._connection.commit()
-            self._pending = 0
-
     def clear(self) -> None:
         with self._lock:
             self._connection.execute("DELETE FROM thumbnails")
-            self._connection.commit()
-            self._pending = 0
             self._connection.execute("VACUUM")
 
     def close(self) -> None:
         with self._lock:
-            self._connection.commit()
             self._connection.close()

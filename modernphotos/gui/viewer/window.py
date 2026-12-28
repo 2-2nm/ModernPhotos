@@ -289,6 +289,11 @@ class ViewerWindow(QWidget):
             prefs().changed.disconnect(self._on_pref_changed)
         except (RuntimeError, TypeError):
             pass
+        if self._hooks.thumbnails_changed is not None:
+            try:
+                self._hooks.thumbnails_changed.disconnect(self._on_thumbnails_changed)
+            except (RuntimeError, TypeError):
+                pass
         self._idle.stop()
         self._set_cursor_hidden(False)
         self._slideshow.stop()

@@ -33,6 +33,7 @@ from ...services import editing as ed
 from ..common.corner_close import CornerClose
 from ..common.dialogs import confirm, warn
 from ..common.icons import draw_icon
+from ..common.imageconv import qimage_from_bytes
 from ..common.motion import AnimatedMenu
 from ..viewer import style as vs
 from .adjust_panel import AdjustPanel
@@ -300,8 +301,9 @@ class EditorView(QWidget):
             menu = AnimatedMenu(self)
         except Exception:
             menu = QMenu(self)
-        menu.addAction("Save a copy", lambda: self._save_now(True))
-        menu.addAction("Save (replace original)", lambda: self._save_now(False))
+        menu.addAction("Save as copy", lambda: self._save_now(True))
+        menu.addAction("Save", lambda: self._save_now(False))
+        menu.addAction("Copy to clipboard", self._copy_to_clipboard)
         return menu
 
     # // loading
@@ -443,6 +445,24 @@ class EditorView(QWidget):
             self._busy = False
         if renewed is not None:  # None: the hook has told the person why it failed; stay open
             self._close(renewed)
+
+    def _copy_to_clipboard(self) -> None:
+        """Put the edited picture on the clipboard at full size; nothing is written to disk."""
+        if not self._ready or self._busy or self._canvas.is_unchanged():
+            return
+        self._busy = True
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        failure = ""
+        try:
+            data = ed.edited_bytes(self._item.path, self._canvas.state())
+            QApplication.clipboard().setImage(qimage_from_bytes(data))
+        except Exception as error:
+            failure = str(error)
+        finally:
+            QApplication.restoreOverrideCursor()
+            self._busy = False
+        if failure:
+            warn(self, "Copy to clipboard", failure)
 
     def _confirm_discard(self) -> bool:
         if not self._ready or self._canvas.is_unchanged():

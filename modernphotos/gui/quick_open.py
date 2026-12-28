@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -113,6 +114,7 @@ class QuickOpen(QObject):
             self.open_path(path)
 
     def open_path(self, path: Path) -> None:
+        self._failed.discard(str(path))
         folder_key = os.path.normcase(str(path.parent))
         now = time.monotonic()
         for viewer, key, opened_at in self._viewers:
@@ -188,6 +190,9 @@ class QuickOpen(QObject):
             thumbnails_changed=self.thumbnails_changed,
         )
 
+    def set_cache(self, cache: ThumbnailCache) -> None:
+        self._thumbnails = cache
+
     def _cache(self) -> ThumbnailCache:
         if self._thumbnails is None:
             self._thumbnails = ThumbnailCache(thumbnail_database_path())
@@ -200,7 +205,10 @@ class QuickOpen(QObject):
             return pixmap
         if key in self._failed:
             return None
-        data = self._cache().get(key, item.mtime_ns, item.file_size)
+        try:
+            data = self._cache().get(key, item.mtime_ns, item.file_size)
+        except sqlite3.Error:
+            data = None
         if data:
             loaded = QPixmap()
             if loaded.loadFromData(data):
@@ -225,8 +233,6 @@ class QuickOpen(QObject):
     def _shutdown(self) -> None:
         if self._loader is not None:
             self._loader.shutdown()
-        if self._thumbnails is not None:
-            self._thumbnails.flush()
 
     def _delete(self, item: MediaItem, parent) -> bool:
         if prefs().get("confirm_delete") and not confirm(parent, "Delete", "Delete 1 item?", ok_text="Delete", danger=True):

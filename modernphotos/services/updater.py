@@ -16,6 +16,7 @@ REPOSITORY = "2-2nm/ModernPhotos"
 LATEST_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 DOWNLOAD_PREFIX = f"https://github.com/{REPOSITORY}/releases/download/"
 RELEASES_PAGE = f"https://github.com/{REPOSITORY}/releases/latest"
+ISSUES_PAGE = f"https://github.com/{REPOSITORY}/issues"
 ASSET_NAME = "ModernPhotos-Setup.exe"
 TIMEOUT = 20
 CHUNK = 256 * 1024

@@ -329,6 +329,12 @@ def edit_image_bytes(data: bytes, state: EditState) -> bytes:
     raise RotateError(f"The edited {image_format.name} photo could not be saved.")
 
 
+def edited_bytes(path: Path, state: EditState) -> bytes:
+    """The edited picture as it would be saved, without writing it."""
+    data = read_payload(path, read_record(path)) if is_npi_path(path) else path.read_bytes()
+    return edit_image_bytes(data, state)
+
+
 def save_edit(path: Path, state: EditState, copy: bool) -> Path:
     """Write the edit: as a new file next to `path` (copy=True) or over it. Returns the file written."""
     try:

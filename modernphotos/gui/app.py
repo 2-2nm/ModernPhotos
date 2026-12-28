@@ -62,6 +62,7 @@ def run(argv: list[str]) -> int:
         start_folder = Path(argv[1])
     profiling.mark("QApplication + theme ready")
     cache = ThumbnailCache(thumbnail_database_path())
+    quick_open.set_cache(cache)
     profiling.mark("thumbnail cache opened")
     with profiling.span("MainWindow constructed"):
         window = MainWindow(cache, start_folder)

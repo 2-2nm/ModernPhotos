@@ -103,6 +103,22 @@ class DropdownToolButton(QToolButton):
         painter.end()
 
 
+class _TopBarOverlay(QWidget):
+    """Transparent decoration layer painted above top-bar pills (e.g. Winter snow caps)."""
+
+    def __init__(self, bar: "TopBar"):
+        super().__init__(bar)
+        self._bar = bar
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        skins.current().paint_top_bar_decorations(painter, self._bar, theme.palette())
+        painter.end()
+
+
 class TopBar(QWidget):
     """Row of floating pills above the photos: title, search, toolbar and window buttons."""
 
@@ -167,6 +183,9 @@ class TopBar(QWidget):
         layout.addStretch(1)
         layout.addWidget(toolbar_pill)
         layout.addWidget(controls)
+        self._overlay = _TopBarOverlay(self)
+        self._overlay.setGeometry(self.rect())
+        self._overlay.raise_()
         self.apply_skin()
 
     def apply_skin(self) -> None:
@@ -182,6 +201,10 @@ class TopBar(QWidget):
         self.setFixedHeight(metrics.top_bar_height)
         self._controls.setFixedHeight(min(PILL_HEIGHT, metrics.top_bar_height))
         self._search.setFixedHeight(metrics.search_height)
+        if hasattr(self, "_overlay"):
+            self._overlay.setGeometry(self.rect())
+            self._overlay.raise_()
+            self._overlay.update()
 
     def _place_close_button(self) -> None:
         box = self._controls.geometry()
@@ -214,16 +237,30 @@ class TopBar(QWidget):
         top = controls.top() + (controls.height() - metrics.search_height) // 2
         self._search.setGeometry(x, top, width, metrics.search_height)
         self._search.raise_()
+        if hasattr(self, "_overlay"):
+            self._overlay.raise_()  # the search box must stay under the decorations (snow cap)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        skins.current().paint_top_bar_background(painter, self, theme.palette())
+        painter.end()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._place_close_button()
         self._place_search()
+        if hasattr(self, "_overlay"):
+            self._overlay.setGeometry(self.rect())
+            self._overlay.raise_()
+            self._overlay.update()
 
     def event(self, event) -> bool:
         handled = super().event(event)
         if event.type() == QEvent.Type.LayoutRequest:
             self._place_search()  # a pill appeared, disappeared or changed size
+            if hasattr(self, "_overlay"):
+                self._overlay.update()
         return handled
 
     def showEvent(self, event) -> None:

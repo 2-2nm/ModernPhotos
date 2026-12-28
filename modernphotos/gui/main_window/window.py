@@ -23,7 +23,7 @@ from ...services.thumbcache import ThumbnailCache
 from ..backdrop import BackdropRoot, backdrop
 from ..backdrop import system as backdrop_system
 from ..batch.dialog import BatchDialog, BatchMode
-from ..common.icons import icon, icon_with_chevron, themed_pixmap
+from ..common.icons import icon, icon_with_chevron, pixmap, themed_pixmap
 from ..common.motion import PageTransition
 from ..common.scope import Scope, date_label, place_label
 from ..gallery.model import GalleryModel
@@ -331,6 +331,8 @@ class MainWindow(
         self._sync_title_margins()
         self._sidebar.apply_skin()
         self._view.apply_skin()
+        self._settings_page.apply_skin()
+        self._update_header()  # the title icon's color depends on the skin
         self._panel.update()
 
     # settings page
@@ -472,10 +474,14 @@ class MainWindow(
         total = self._model.total_count()
         self._sidebar.tree.set_counts(total, self._model.favorite_count(), total - videos, videos)
 
+    def _set_title_icon(self, name: str) -> None:
+        color = skins.current().title_icon_color
+        self._title_icon.setPixmap(pixmap(name, color, 26) if color else themed_pixmap(name, "icon", 26))
+
     def _update_header(self) -> None:
         if self._settings_mode:
             self._title_holder.show()
-            self._title_icon.setPixmap(themed_pixmap("settings", "icon", 26))
+            self._set_title_icon("settings")
             self._title.setText("Settings")
             # No subtitle under it, so centre the title instead of leaving it bottom-aligned (it sat too low).
             self._title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -516,7 +522,7 @@ class MainWindow(
             subtitle = scope_title
         else:
             self._title_holder.show()
-            self._title_icon.setPixmap(themed_pixmap(icon_name, "icon", 26))
+            self._set_title_icon(icon_name)
             self._title.setText(scope_title)
             if self._scanning:
                 subtitle = f"Loading... {total} found" if total else "Loading..."

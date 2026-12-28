@@ -24,12 +24,12 @@ def app_icon() -> QIcon:
     return QIcon()
 
 
-def logo_pixmap(size: int) -> QPixmap:
+def logo_pixmap(size: int, name: str = "icon.png") -> QPixmap:
     app = QApplication.instance()
     screen = app.primaryScreen() if app else None
     ratio = max(1.0, screen.devicePixelRatio()) if screen else 1.0
     pixel = int(size * ratio)
-    pixmap = QPixmap(str(ASSETS / "icon.png"))
+    pixmap = QPixmap(str(ASSETS / name))
     if pixmap.isNull():
         return pixmap
     pixmap = pixmap.scaled(

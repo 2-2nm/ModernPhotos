@@ -1269,6 +1269,11 @@ class GalleryView(QAbstractScrollArea):
         """The window's background picture behind `rect` (viewport coordinates), or the plain content color."""
         if not paint_sheet(painter, self.viewport(), rect):
             painter.fillRect(rect, _tone("content"))
+        # The sticky header repaints its own strip over the tiles: skin artwork must not spill past `rect`.
+        painter.save()
+        painter.setClipRect(rect, Qt.ClipOperation.IntersectClip)
+        skins.current().paint_gallery_background(painter, QRectF(self.viewport().rect()), theme.palette())
+        painter.restore()
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self.viewport())
@@ -1303,6 +1308,7 @@ class GalleryView(QAbstractScrollArea):
                     self._paint_tile(painter, index, offset)
         self._paint_sticky_header(painter)
         self._paint_timeline(painter)
+        skins.current().paint_gallery_overlay(painter, QRectF(self.viewport().rect()), theme.palette())
         self._paint_crossfade(painter)
         pending = self._fading_rects + self._starved
         profiling.slow("paint", started, detail=f"rect={event.rect().width()}x{event.rect().height()} fading={len(self._fading_rects)} starved={len(self._starved)}")
@@ -1789,9 +1795,7 @@ class GalleryView(QAbstractScrollArea):
         point = event.position().toPoint()
         index = self._index_at(point)
         if event.button() == Qt.MouseButton.LeftButton and index is None and pressed is None:
-            if self.is_selecting():
-                self.clear_selection()
-            event.accept()
+            event.accept()  # empty space keeps the selection: only Cancel (or Esc) leaves select mode
             return
         if event.button() != Qt.MouseButton.LeftButton or index is None or index != pressed:
             super().mouseReleaseEvent(event)

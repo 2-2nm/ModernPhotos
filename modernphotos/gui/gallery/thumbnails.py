@@ -1,4 +1,5 @@
 import os
+import sqlite3
 from collections import OrderedDict
 
 from PySide6.QtCore import QObject, QRunnable, QThread, QThreadPool, Signal
@@ -49,7 +50,10 @@ class ThumbnailTask(QRunnable):
         if self._item.is_npi:
             return read_record(path).thumbnail
         stat = path.stat()
-        cached = self._cache.get(str(path), stat.st_mtime_ns, stat.st_size)
+        try:
+            cached = self._cache.get(str(path), stat.st_mtime_ns, stat.st_size)
+        except sqlite3.Error:
+            cached = None
         if cached is not None:
             return cached
         if self._item.is_video:
@@ -58,7 +62,10 @@ class ThumbnailTask(QRunnable):
         else:
             profiling.count("thumb_built_from_photo")
             data = build_thumbnail(path)
-        self._cache.put(str(path), stat.st_mtime_ns, stat.st_size, data)
+        try:
+            self._cache.put(str(path), stat.st_mtime_ns, stat.st_size, data)
+        except sqlite3.Error:
+            pass  # not saved this time; the thumbnail itself is still good to show
         return data
 
 

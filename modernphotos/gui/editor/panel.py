@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QTransform
 from PySide6.QtWidgets import QHBoxLayout, QStackedLayout, QToolButton, QVBoxLayout, QWidget
 
 from ...services.editing import MAX_ANGLE
@@ -30,6 +30,23 @@ PRESETS: list[tuple[str, object]] = [
     ("1:2", 1 / 2),
     ("2:1", 2 / 1),
 ]
+
+
+def _turn_path() -> QPainterPath:
+    """Clockwise turn: three quarters of a circle and a corner arrow head, around (0, 0)."""
+    circle = QRectF(3, 3, 18, 18)
+    path = QPainterPath()
+    path.arcMoveTo(circle, 0)
+    path.arcTo(circle, 0, -270)
+    path.cubicTo(14.5, 3, 16.9, 4, 18.7, 5.7)
+    path.lineTo(21, 8)
+    path.moveTo(21, 3)
+    path.lineTo(21, 8)
+    path.lineTo(16, 8)
+    return QTransform().scale(0.9, 0.9).translate(-12, -12).map(path)
+
+
+_TURN = _turn_path()
 
 
 def ratio_name(aspect: float | None, original: float) -> str:
@@ -72,17 +89,17 @@ class GlyphButton(QToolButton):
         if kind in ("turn-left", "turn-right"):
             if kind == "turn-left":
                 painter.scale(-1, 1)
-            painter.drawArc(QRectF(-7, -7, 14, 14), 90 * 16, -270 * 16)  # clockwise from the top
-            painter.drawLine(QPointF(-7, 0), QPointF(-10, 3.5))
-            painter.drawLine(QPointF(-7, 0), QPointF(-3.8, 3.2))
+            painter.drawPath(_TURN)
+            painter.setBrush(color)
+            painter.drawEllipse(QPointF(0, 0), 1.8, 1.8)  # the pivot
         elif kind in ("flip-h", "flip-v"):
             if kind == "flip-v":
                 painter.rotate(90)
-            painter.setPen(QPen(color, 1.5, Qt.PenStyle.DashLine))
-            painter.drawLine(QPointF(0, -9), QPointF(0, 9))
-            painter.setPen(QPen(color, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            painter.drawPolygon([QPointF(-3, -6), QPointF(-9, 6), QPointF(-3, 6)])
-            painter.drawPolygon([QPointF(3, -6), QPointF(9, 6), QPointF(3, 6)])
+            for y in (-8.4, -2.8, 2.8, 8.4):  # the mirror axis: four dashes, drawn one by one
+                painter.drawLine(QPointF(0, y - 0.6), QPointF(0, y + 0.6))
+            for side in (-1, 1):  # an arrow leaving the axis on each side
+                painter.drawLine(QPointF(3.5 * side, 0), QPointF(10 * side, 0))
+                painter.drawPolyline([QPointF(7 * side, -3.5), QPointF(10.5 * side, 0), QPointF(7 * side, 3.5)])
         elif kind == "back":
             painter.drawLine(QPointF(8, 0), QPointF(-8, 0))
             painter.drawLine(QPointF(-8, 0), QPointF(-2, -6))

@@ -1,5 +1,9 @@
 from PySide6.QtCore import QEasingCurve, Qt, QVariantAnimation
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QSlider, QStyle, QStyleOptionSlider
+
+from .. import skins
+from ..theme import theme
 
 
 class SmoothSlider(QSlider):
@@ -75,6 +79,13 @@ class SmoothSlider(QSlider):
         self._scrubbing = False
         self.setSliderDown(False)
         event.accept()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        handled = skins.current().paint_settings_slider(painter, self, theme.palette())
+        painter.end()
+        if not handled:
+            super().paintEvent(event)
 
     def wheelEvent(self, event) -> None:
         if not self.hasFocus():

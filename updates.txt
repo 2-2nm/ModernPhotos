@@ -5,18 +5,24 @@
 
 ──┤ MODERN PHOTOS ├───────────────────────────────────────────────────────────
 Date   :
-Version: 1.1.17.01.27
+Version: 1.2.25.01.27
 ──────────────────────────────────────────────────────────────────────────────
 
 # Notes
-- this update focuses on polishing the UI/UX for both skins
+- this update focuses on polishing the UI/UX and adds a new Winter skin
 
 # New feature
+- new Winter skin (dark and light): snow on the main window and sidebar,
+  snow caps, Santa's sleigh, string lights, candy canes, presents and its
+  own ice-blue app icon in the sidebar
 - bringing back Legacy UI/UX skin (identical to windows photos)
 - "Visible range" date header: shows the dates of the thumbnails on screen,
   switch between it and "Daily" in the thumbnail size menu
 - setting to show or hide the duration on video thumbnails
   (Settings > Video)
+- "Copy to clipboard" in the editor's Save options: copies the edited photo
+  without saving a file
+- bug report in the settings page
 
 # Bug Fix/Improvement
 
@@ -24,6 +30,9 @@ Version: 1.1.17.01.27
 - fixed minimize sometimes making the window vanish without animation,
   and the maximize button or taskbar icon getting out of sync
   (only happens when auto hide taskbar is on)
+
+## Selection
+- clicking empty space no longer cancels select mode, use Cancel or Esc
 
 ## Sidebar
 - icons now stay in place when the sidebar collapses or expands
@@ -39,7 +48,7 @@ Version: 1.1.17.01.27
 - the flyout and its folders drop down when opened
 
 ## Icons
-- bunch of icon changes across settings tab, main window, sidebar, thumbnails and
+- bunch of icon changes across settings tab, main window, viewer, sidebar, thumbnails and
   right click on thumbnail
 
 ## Others
