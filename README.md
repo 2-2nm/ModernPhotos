@@ -6,14 +6,33 @@
 
 A fast, modern photo and video gallery, inspired by the Windows Photos app but with a fresher look.
 
-**Current version: 1.0.4.12.26 EXTENDED** · [Download](https://github.com/2-2nm/ModernPhotos/releases/latest) · [What's new](updates.txt)
+**Current version: 1.2.25.01.27** · [Download](https://github.com/2-2nm/ModernPhotos/releases/latest) · [What's new](updates.txt)
 
+<details open>
+<summary><b>❄️ Winter</b></summary>
+<br>
 <p align="center">
-  <img width="48%" alt="Screenshot (2007)" src="https://github.com/user-attachments/assets/89b7673c-34db-4dc5-81f4-e1f15a0b5536" />
+  <img width="48%" alt="Screenshot (2731) (resized)" src="https://github.com/user-attachments/assets/dc2f24fe-1e1b-4eb1-b459-2a7044d9599a" />
 
-  <img width="48%" alt="Screenshot (2008)" src="https://github.com/user-attachments/assets/cf761d21-2510-42b4-8c13-d0c471ff1471" />
+  <img width="48%" alt="Screenshot (2730) (resized)" src="https://github.com/user-attachments/assets/ebd28247-4c0e-4769-aa15-b090366d2559" />
 
 </p>
+<p align="center">
+  <img width="48%" alt="Screenshot (2732) (resized)" src="https://github.com/user-attachments/assets/b69abea9-7335-4382-97a9-2127b37a9c4c" />
+
+</p>
+</details>
+
+<details>
+<summary><b>🖼️ Modern / Legacy</b></summary>
+<br>
+<p align="center">
+  <img width="48%" alt="Screenshot (2735) (resized)" src="https://github.com/user-attachments/assets/4645f0ce-a132-4dd5-b740-6eef9c40263d" />
+
+  <img width="48%" alt="Screenshot (2733) (resized)" src="https://github.com/user-attachments/assets/637e075e-a258-4778-96f8-7709a2476aed" />
+
+</p>
+</details>
 
 ---
 
@@ -27,10 +46,19 @@ Modern Photos is an independent project. It is not affiliated with or endorsed b
 
 The layout will feel familiar if you have used the Windows Photos app: a sidebar for browsing, a day-by-day grid in the middle, and a full-window viewer for single items. Modern Photos keeps that familiar structure and brings it up to date:
 
+- **Three skins**: Modern, Legacy and Winter (see [Skins](#skins))
 - **A more modern look**: a frameless window with rounded corners, smooth animations, and dark and light themes with your choice of accent colour
 - **Your own window background**: Mica, Acrylic or a picture of your own, with adjustable blur. The Mica and Acrylic effects are drawn by the app, so they also work on Windows 10
 - **Works with your folders, not a library**: no import step and no copies, so your files stay where they are
 - **More tools in one place**: albums that never touch your files, duplicate and similar photo finders, a built-in editor with filters and markup, and `.npi` packing
+
+## Skins
+
+A skin changes the layout and look of the main window, while the features stay the same. Pick one in **Settings > Personalization > Skin**. All skins work with the dark and light themes.
+
+- **Modern** (default): floating pills and rounded cards.
+- **Legacy**: a full-width title bar, page header and flat grey surfaces, in the style of Windows Photos.
+- **Winter**: ice-blue colours with snow, Santa's sleigh, string lights, candy canes, presents and its own app icon in the sidebar.
 
 ## Features
 
@@ -39,7 +67,9 @@ The layout will feel familiar if you have used the Windows Photos app: a sidebar
 - Justified grid grouped by day, with a year timeline, search, sort, filter and thumbnail size
 - Browse by Photos, Videos, Favourites, Albums, Folders, Dates and Locations (from GPS info)
 - **Albums**: your own groups of photos and videos, from any folder. They only exist inside the app, so adding to or removing from an album never moves or deletes a file
-- Select mode for bulk delete, copy, move and add to album
+- Select mode for bulk delete, copy, move and add to album (leave it with **Cancel** or Esc)
+- Date headers by day (**Daily**) or by the dates currently on screen (**Visible range**), chosen in the thumbnail size menu
+- Video thumbnails can show or hide the clip length (**Settings > Videos**)
 - Duplicate photo finder and similar photo finder
 - **Randomize date**: give photos a random date within a range you pick, and undo it later
 - The sidebar and the Settings category list collapse to icons when the window is small
@@ -49,13 +79,14 @@ The layout will feel familiar if you have used the Windows Photos app: a sidebar
 - Photos and videos with zoom, slideshow, filmstrip, info / EXIF, rename, rotate, print and set as wallpaper
 - Resize a photo by pixels or percentage and save it as a copy (JPG, PNG, TIFF or BMP)
 - Editor with crop, adjustments, filters and markup (two pens, highlighter, eraser; freehand, lines and arrows)
+- Copy an edited photo to the clipboard from the Save options, without saving a file
 - Opens files straight from Explorer through **Open with**
 
 **App**
 
 - Dark and light themes with accent colours, and a window background of your choice (see below)
 - Checks for a new version once a day; the installed app can update itself
-- FAQ page in Settings
+- FAQ page in Settings, and a **Report a bug** button that opens GitHub Issues
 
 ## Supported formats
 
