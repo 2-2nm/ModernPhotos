@@ -7,6 +7,7 @@ single pixmap, so painting it is a plain blit and the opaque photo viewport keep
 
 What lies behind the window is one of these (the "window_bg_mode" preference):
   none     the plain window colour (nothing is painted here)
+  skin     a background drawn by the current skin; only skins that have their own offer it
   picture  a picture of the user's choice, framed to the window
   mica     the desktop wallpaper, blurred and tinted, laid out in screen coordinates so it lines up with
            the desktop behind the window; drawn by the app itself, so it needs nothing from Windows
@@ -19,10 +20,11 @@ What lies behind the window is one of these (the "window_bg_mode" preference):
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QImage, QPainter, QPixmap, QScreen
 from PySide6.QtWidgets import QWidget
 
+from .. import skins
 from ..sidebar.background import BackgroundRenderer, PictureCache, crop_region, parse_crop
 from ..theme import theme
 from ..theme.preferences import prefs
@@ -32,11 +34,12 @@ from .wallpaper import MicaSource
 SETTLE_MS = 70  # after the last resize event the framed picture is rebuilt once at the final size
 WATCHED_KEYS = (
     "window_bg_mode", "window_bg_path", "window_bg_crop", "window_bg_dim", "window_bg_blur",
-    "window_mica_blur", "window_acrylic_blur",
+    "window_mica_blur", "window_acrylic_blur", "window_bg_design", "window_design_dim", "skin",
 )
 NOISE_OPACITY = 0.04  # how strongly the grain shows on the manual Acrylic
 
 NONE, PICTURE, MICA, ACRYLIC_MANUAL, ACRYLIC = "none", "picture", "mica", "acrylic_manual", "acrylic"
+SKIN = "skin"
 WALLPAPER_KINDS = (MICA, ACRYLIC_MANUAL)  # drawn by the app from the desktop wallpaper, in screen coordinates
 
 
@@ -123,6 +126,8 @@ class Backdrop(QObject):
             return False
         if self._kind in WALLPAPER_KINDS:
             return self._current_mica() is not None
+        if self._kind == SKIN:
+            return True
         return self._kind == PICTURE and self._picture is not None
 
     def translucent(self) -> bool:
@@ -133,6 +138,8 @@ class Backdrop(QObject):
 
     def supported_modes(self) -> list[str]:
         modes = [NONE, PICTURE]
+        if skins.current().backgrounds:
+            modes.append(SKIN)
         if system.IS_WINDOWS:
             modes += [MICA, ACRYLIC_MANUAL]
             if system.translucent_supported():
@@ -147,6 +154,12 @@ class Backdrop(QObject):
 
 # a poor lady
 
+    def design(self) -> str:
+        """The chosen background of the current skin (the first one until another is picked)."""
+        available = skins.current().backgrounds
+        chosen = prefs().get("window_bg_design")
+        return chosen if chosen in available else next(iter(available), "")
+
     def acrylic_available(self) -> bool:
         return self._acrylic_ok and not self._acrylic_failed
 
@@ -154,6 +167,8 @@ class Backdrop(QObject):
         mode = self._mode
         if mode == PICTURE:
             self._kind = PICTURE
+        elif mode == SKIN and skins.current().backgrounds:
+            self._kind = SKIN
         elif mode in (MICA, ACRYLIC_MANUAL, ACRYLIC) and system.IS_WINDOWS:
             if mode == ACRYLIC:  # the system Acrylic when Windows gives it, otherwise the same look drawn by the app
                 self._kind = ACRYLIC if self.acrylic_available() else ACRYLIC_MANUAL
@@ -265,7 +280,30 @@ class Backdrop(QObject):
         ratio = root.devicePixelRatioF()
         return QSize(max(1, round(root.width() * ratio)), max(1, round(root.height() * ratio)))
 
+    def _current_design(self) -> QPixmap | None:
+        """The skin's background, drawn at the window's own size (Cyberpunk: dimmed by its own setting)."""
+        if self._root is None:
+            return None
+        dim = prefs().get("window_design_dim") if skins.current().id == "cyberpunk" else 0
+        key = (SKIN, skins.current().id, self.design(), skins.current().fixed_accent, dim)
+        size = self._canvas_pixels()
+        stale = self._framed is None or key != self._framed_key
+        if stale or (size != self._framed_size and not self._settle.isActive()):
+            ratio = self._root.devicePixelRatioF()
+            framed = QPixmap(size)
+            painter = QPainter(framed)
+            painter.scale(ratio, ratio)
+            skins.current().paint_background(key[2], painter, round(size.width() / ratio), round(size.height() / ratio))
+            if dim:
+                painter.fillRect(framed.rect(), QColor(0, 0, 0, round(255 * min(100, dim) / 100)))
+            painter.end()
+            self._framed, self._framed_key, self._framed_size = framed, key, size
+            self._revision += 1
+        return self._framed
+
     def _current(self) -> QPixmap | None:
+        if self._kind == SKIN:
+            return self._current_design()
         picture = self._picture
         if picture is None or self._root is None:
             return None
@@ -382,6 +420,18 @@ class Backdrop(QObject):
         self.changed.emit()
 
     # // for the crop dialog, which has its own pictures and must not disturb the one on screen
+
+    def snapshot(self) -> QPixmap | None:
+        """The whole window background as it is painted now (the Settings preview shows it in small)."""
+        root = self._root
+        if root is None or self._kind == NONE or root.width() <= 0 or root.height() <= 0:
+            return None
+        picture = QPixmap(root.size())
+        picture.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(picture)
+        painted = self.paint(painter, root, root.rect())
+        painter.end()
+        return picture if painted else None
 
     def source_pixmap(self, path: str) -> QPixmap | None:
         return self._cache.pixmap(path, 0)

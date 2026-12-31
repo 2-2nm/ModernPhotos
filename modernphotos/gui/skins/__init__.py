@@ -4,11 +4,12 @@ from dataclasses import replace
 
 from ..theme.preferences import prefs
 from .base import Metrics, Skin
+from .cyberpunk import CyberpunkSkin
 from .legacy import LegacySkin
 from .modern import ModernSkin
 from .winter import WinterSkin
 
-SKINS = {skin.id: skin for skin in (ModernSkin(), LegacySkin(), WinterSkin())}
+SKINS = {skin.id: skin for skin in (ModernSkin(), LegacySkin(), WinterSkin(), CyberpunkSkin())}
 SKIN_OPTIONS = [(skin.label, skin.id) for skin in SKINS.values()]
 
 

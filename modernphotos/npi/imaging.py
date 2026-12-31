@@ -5,6 +5,8 @@ from datetime import datetime
 
 from PIL import ExifTags, Image, ImageOps
 
+from .exiftext import decode_text, exif_to_bytes
+
 from ..config import THUMBNAIL_QUALITY, THUMBNAIL_SIZE
 from .errors import UnsupportedImageError
 from .formats import format_label
@@ -47,7 +49,7 @@ def _extract_exif_bytes(image: Image.Image) -> bytes:
         return raw
     exif = image.getexif()
     if len(exif):
-        return exif.tobytes()
+        return exif_to_bytes(exif)
     return b""
 
 
@@ -240,7 +242,7 @@ def _display_mode(image: Image.Image) -> str:
 def _format_exif_value(value: object) -> str:
     if isinstance(value, bytes):
         return ""
-    text = str(value).strip()
+    text = decode_text(str(value)).strip()
     if len(text) > MAX_VALUE_LENGTH:
         text = text[:MAX_VALUE_LENGTH] + "..."
     return text

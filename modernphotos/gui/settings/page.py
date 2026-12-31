@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -35,6 +36,7 @@ from ..theme import accent, theme
 from .accent_picker import ColorDot, open_accent_dialog
 from .nav import NavList
 from .slider import SmoothSlider
+from .tabbed import TabbedSettings
 from ..common.branding import logo_pixmap
 from ..common import gpuinfo, hwdecode
 from ..common.updates import update_controller
@@ -335,6 +337,7 @@ class Dropdown(QPushButton):
     """A select box whose list unfolds from its edge over DROPDOWN_DURATION."""
 
     value_changed = Signal(str)
+    refreshed = Signal()  # the choices or the selected one changed (a skin may show them another way)
 
     def __init__(self, options: list[tuple[str, str]], value: str, parent=None):
         super().__init__(parent)
@@ -368,6 +371,14 @@ class Dropdown(QPushButton):
         self.setText(next((label for label, key in self._options if key == self._value), ""))
         longest = max((self.fontMetrics().horizontalAdvance(label) for label, _ in self._options), default=0)
         self.setMinimumWidth(max(150, longest + 12 + 30 + 4))
+        self.refreshed.emit()
+
+    def choices(self) -> tuple[list[tuple[str, str]], str, set[str]]:
+        return self._options, self._value, self._disabled
+
+    def choose(self, key: str) -> None:
+        """The user picked `key`."""
+        self._choose(key)
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
@@ -397,7 +408,7 @@ class Dropdown(QPushButton):
         menu.aboutToHide.connect(lambda: self._set_open(False))
         self._menu = menu
         self._set_open(True)
-        menu.centre_on(self)  # opens centred under the select box, like the toolbar dropdowns
+        menu.drop_from(self)  # centred on the select box, downward
         menu.popup(self.mapToGlobal(QPoint(0, self.height() + 4)))
 
     def _choose(self, key: str) -> None:
@@ -780,6 +791,10 @@ class NotesCard(FaqCard):
     def toggle(self) -> None:
         self._open = not self._open
         self._animation.stop()
+        if skins.current().tabbed_settings:  # the tabs' scroll area sizes its column: fold like any FAQ card
+            self._open = not self._open  # FaqCard.toggle flips it again
+            super().toggle()
+            return
         self._chevron._name = "chevron-up" if self._open else "chevron-down"
         self._chevron.update()
         if self._held is None:
@@ -814,6 +829,8 @@ class NotesCard(FaqCard):
 
     def _on_step(self, value: float) -> None:
         if self._held is None:
+            if skins.current().tabbed_settings:
+                super()._on_step(value)
             return
         start, levels, _layouts = self._held
         height = round(value)
@@ -826,6 +843,8 @@ class NotesCard(FaqCard):
 
     def _settle(self) -> None:
         if self._held is None:
+            if skins.current().tabbed_settings:
+                super()._settle()
             return
         layouts = self._held[2]
         self._held = None
@@ -856,19 +875,24 @@ class AccentCard(QFrame):
         texts.setSpacing(1)
         title = QLabel("Accent color")
         title.setObjectName("CardTitle")
-        description = QLabel(
+        self._description_text = (
             "Choose the color used for selections, buttons and highlights across the app. Automatic takes it "
             "from the sidebar picture (gray while there is none)"
         )
+        description = QLabel(self._description_text)
+        self._description = description
         description.setObjectName("CardDesc")
         description.setWordWrap(True)
         texts.addWidget(title)
         texts.addWidget(description)
         row.addLayout(texts, 1)
         self.dropdown = Dropdown(ACCENT_OPTIONS, accent.current_mode())
-        self.dropdown.value_changed.connect(lambda value: store.set("accent_mode", value))
+        self.dropdown.value_changed.connect(self._on_choice)
         row.addWidget(self.dropdown, 0, Qt.AlignmentFlag.AlignVCenter)
         outer.addWidget(head)
+        self._grey = QGraphicsOpacityEffect(head)
+        self._grey.setOpacity(0.4)
+        head.setGraphicsEffect(self._grey)
 
         self._details = QWidget()
         details = QVBoxLayout(self._details)
@@ -896,15 +920,33 @@ class AccentCard(QFrame):
         outer.addWidget(self._details)
         self.sync()
 
+    def _on_choice(self, value: str) -> None:
+        prefs().set("cyber_accent" if skins.current().accent_choices else "accent_mode", value)
+
     def open_dialog(self) -> None:
         open_accent_dialog(self.window())
 
     def sync(self) -> None:
         store = prefs()
+        skin = skins.current()
+        if skin.accent_choices:
+            chosen = next((key for _label, key in skin.accent_choices if key == store.get("cyber_accent")), "lime")
+            self.dropdown.set_options([*skin.accent_choices, ("Manual", accent.MODE_MANUAL)], chosen, {accent.MODE_MANUAL})
+            self.setEnabled(True)
+            self._grey.setEnabled(False)
+            self._description.setText("Signal color for highlights")
+            self._details.setVisible(False)
+            return
         mode = accent.current_mode()
-        self.dropdown.set_value(mode)
+        self.dropdown.set_options(ACCENT_OPTIONS, mode)
         self.dot.set_color(store.get("accent_color"))
-        self._details.setVisible(mode == accent.MODE_MANUAL)
+        locked = skins.current().fixed_accent is not None
+        self.setEnabled(not locked)
+        self._grey.setEnabled(locked)
+        self._description.setText(
+            f"The {skins.current().label} skin uses its own accent color" if locked else self._description_text
+        )
+        self._details.setVisible(mode == accent.MODE_MANUAL and not locked)
 
 
 BACKGROUND_OPTIONS = [("None", "none"), ("Picture", "picture")]
@@ -1043,7 +1085,8 @@ class PictureBackgroundCard(QFrame):
         picture_layout.addWidget(picture_title, 0)
         self.path_label = QLabel()
         self.path_label.setObjectName("CardDesc")
-        self.path_label.setMinimumWidth(0)
+        # a long file name is cut off instead of widening the whole Settings column
+        self.path_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         picture_layout.addWidget(self.path_label, 1)
         self.choose_button = QPushButton("Choose picture")
         self.choose_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1184,6 +1227,7 @@ class WindowBackgroundCard(PictureBackgroundCard):
     MODE_LABELS = {
         "none": "None",
         "picture": "Picture",
+        "skin": "Skin",
         "mica": "Mica (wallpaper)",
         "acrylic_manual": "Acrylic (manual)",
         "acrylic": "Acrylic (system)",
@@ -1192,6 +1236,19 @@ class WindowBackgroundCard(PictureBackgroundCard):
     def __init__(self, parent=None):
         super().__init__(parent)
         store = prefs()
+        self.design_row = QWidget()
+        design_layout = QHBoxLayout(self.design_row)
+        design_layout.setContentsMargins(54, 10, 16, 10)
+        design_label = QLabel("Design")
+        design_label.setObjectName("CardTitle")
+        design_layout.addWidget(design_label, 1)
+        self.design_dropdown = Dropdown([], "")
+        self.design_dropdown.value_changed.connect(lambda value: store.set("window_bg_design", value))
+        design_layout.addWidget(self.design_dropdown)
+        self._details.layout().addWidget(self.design_row)
+        self.design_dim_row = _SliderRow("Dimming", 0, 100, store.get("window_design_dim"), "%")
+        self.design_dim_row.slider.valueChanged.connect(lambda value: store.set("window_design_dim", value))
+        self._details.layout().addWidget(self.design_dim_row)
         self.mica_blur_row = _SliderRow("Blur", 0, MAX_MICA_BLUR, store.get("window_mica_blur"), "")
         self.mica_blur_row.slider.valueChanged.connect(lambda value: store.set("window_mica_blur", value))
         self._details.layout().addWidget(self.mica_blur_row)
@@ -1236,6 +1293,12 @@ class WindowBackgroundCard(PictureBackgroundCard):
             self.mica_blur_row.setVisible(mode == "mica")
             self.acrylic_blur_row.set_value(store.get("window_acrylic_blur"))
             self.acrylic_blur_row.setVisible(mode == "acrylic_manual")
+            designs = skins.current().backgrounds
+            self.design_dropdown.set_options([(label, key) for key, label in designs.items()], backdrop().design())
+            self.design_row.setVisible(mode == "skin")
+            self.design_dim_row.set_value(store.get("window_design_dim"))
+            self.design_dim_row.setVisible(mode == "skin" and skins.current().id == "cyberpunk")
+        self.dim_row.setVisible(mode != "skin")  # the skin's backgrounds are drawn dim already
         self.picture_row.setVisible(mode == "picture")
         self.blur_row.setVisible(mode == "picture")
         self._details.setVisible(mode != "none")
@@ -1408,6 +1471,7 @@ class SettingsPage(QWidget):
     clear_cache_requested = Signal()
     dump_requested = Signal()
     restore_requested = Signal()
+    convert_requested = Signal()
     restore_folder_requested = Signal(object)
     find_duplicates_requested = Signal()
     review_duplicates_requested = Signal()
@@ -1456,6 +1520,7 @@ class SettingsPage(QWidget):
         self._centre = 0  # the sidebar's middle line, in page (= scroll viewport) coordinates
         self._navigating = False  # a click on the list is scrolling the column: do not re-select while it glides
         self._layout_pending = False
+        self._tabbed: TabbedSettings | None = None
         self._scroll = FadingScrollArea()
         self._scroll.setObjectName("SettingsScroll")
         self._scroll.setWidgetResizable(True)
@@ -1478,7 +1543,8 @@ class SettingsPage(QWidget):
         self._begin_page("personalization")
         self.theme_dropdown = Dropdown(THEME_OPTIONS, p.get("theme"))
         self.theme_dropdown.value_changed.connect(lambda value: p.set("theme", value))
-        self._theme_card = self._card("moon", "Customize theme", "Choose a color theme to give Modern Photos more personality", self.theme_dropdown)
+        self._theme_description = "Choose a color theme to give Modern Photos more personality"
+        self._theme_card = self._card("moon", "Customize theme", self._theme_description, self.theme_dropdown)
 
         self.skin_dropdown = Dropdown(SKIN_OPTIONS, p.get("skin"))
         self.skin_dropdown.value_changed.connect(lambda value: p.set("skin", value))
@@ -1634,6 +1700,14 @@ class SettingsPage(QWidget):
         self._card(
             "import", "Unpack folder from .npi",
             "Turn the .npi files in a folder (and its subfolders) back into regular images", self.restore_button,
+        )
+
+        self.convert_button = QPushButton("Convert...")
+        self.convert_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.convert_button.clicked.connect(self.convert_requested)
+        self._card(
+            "photo", "Convert images",
+            "Change the format of the images in a folder: JPG, PNG, WEBP, HEIC and more", self.convert_button,
         )
 
         self._npi_reverting = False
@@ -1829,11 +1903,16 @@ class SettingsPage(QWidget):
         return [key for key, _label, _glyph in CATEGORIES]
 
     def current_category(self) -> str:
+        if self._tabbed is not None:
+            return self._tabbed.current()
         return self._nav_list.current or CATEGORIES[0][0]
 
     def show_category(self, key: str) -> None:
         """Glide the column so that category's section sits on the middle line."""
         if key not in self._pages:
+            return
+        if self._tabbed is not None:
+            self._tabbed.show_category(key)
             return
         self._nav_list.set_current(key)
         self._navigating = True
@@ -1861,7 +1940,7 @@ class SettingsPage(QWidget):
     def _layout_sections(self) -> None:
         """Empty room above the first and below the last section, just enough for each to reach the middle line."""
         self._layout_pending = False
-        if not self._pages or self._scroll.viewport().height() <= 0:
+        if self._tabbed is not None or not self._pages or self._scroll.viewport().height() <= 0:
             return
         self._body_layout.activate()
         height = self._scroll.viewport().height()
@@ -1886,6 +1965,9 @@ class SettingsPage(QWidget):
         Otherwise a frame is painted with the card at its new height inside a column still at the old one;
         the layout shares out the difference, and the cards on the page jump up and down on every step."""
         card = self.sender()
+        if self._tabbed is not None:  # the tabbed view's scroll area sizes its own column
+            self._tabbed.settle(card)
+            return
         body = self._scroll.widget()
         widget = card
         while widget is not None and widget is not body:  # drop the cached sizes from the card up to the column
@@ -1916,7 +1998,7 @@ class SettingsPage(QWidget):
         if hasattr(self, "_winter_overlay"):
             self._winter_overlay.update()
         """Highlight the category that is on the middle line."""
-        if self._navigating or not self._pages:
+        if self._tabbed is not None or self._navigating or not self._pages:
             return
         line = value + self._centre
         best, best_distance = None, None
@@ -1927,6 +2009,11 @@ class SettingsPage(QWidget):
                 best, best_distance = key, distance
         if best is not None and best != self._nav_list.current:
             self._nav_list.set_current(best)
+
+    def still_rect(self) -> QRect:
+        """The part of the page that must not slide with it in the page transition."""
+        steady = skins.current().steady_settings_nav and self._tabbed is None
+        return self._nav.geometry() if steady else QRect()
 
     def prepare_for_display(self) -> None:
         """Bring a page that was never shown to its final layout (PageTransition calls this before it grabs the page).
@@ -1956,6 +2043,13 @@ class SettingsPage(QWidget):
         self.apply_skin()
 
     def apply_skin(self) -> None:
+        self.accent_card.sync()
+        self.window_background_card.sync()
+        locked = skins.current().fixed_theme
+        self.theme_dropdown.set_value(locked or prefs().get("theme"))
+        self.theme_dropdown.setEnabled(not locked)
+        self._theme_card.description_label.setText(
+            f"The {skins.current().label} skin has its own theme" if locked else self._theme_description)
         spacing = 14 if skins.current().id == "winter" else 2
         for widget in self._pages.values():
             for inner in widget.findChildren(QWidget, "SettingsBody"):
@@ -1967,6 +2061,33 @@ class SettingsPage(QWidget):
             self._winter_overlay.raise_()
             self._winter_overlay.update()
         self._nav_list.update()
+        self._apply_view()
+
+    def _apply_view(self) -> None:
+        """Switch between the category list with its long column and the skin's tabs."""
+        tabbed = skins.current().tabbed_settings
+        if tabbed and self._tabbed is None:
+            start = self.current_category()
+            for section in self._pages.values():
+                self._body_layout.removeWidget(section)
+            self._nav.hide()
+            self._scroll.hide()
+            categories = [(key, label) for key, label, _glyph in CATEGORIES]
+            self._tabbed = TabbedSettings(self, categories, self._pages)
+            self._tabbed.show_category(start)
+        elif not tabbed and self._tabbed is not None:
+            key = self._tabbed.current()
+            self._tabbed.remove()
+            self._tabbed = None
+            for section in self._pages.values():
+                self._body_layout.addWidget(section)
+                section.show()  # the tabs hid all but the current one
+            self._nav.show()
+            self._scroll.show()
+            self._nav_list.set_current(key, animate=False)
+            self._request_layout()
+        elif self._tabbed is not None:
+            self._tabbed.restyle()
 
     def _begin_page(self, key: str) -> None:
         """Start a category: a title, then its cards, as one section of the long column."""
@@ -2225,9 +2346,11 @@ class SettingsPage(QWidget):
     def _sync_from_prefs(self, key: str) -> None:
         """Keep the controls right if a preference changes from somewhere else."""
         p = prefs()
-        if key == "theme":
-            self.theme_dropdown.set_value(p.get("theme"))
-        elif key in accent.WATCHED_KEYS:
+        if key == "skin":
+            self.skin_dropdown.set_value(p.get("skin"))
+        elif key == "theme":
+            self.theme_dropdown.set_value(skins.current().fixed_theme or p.get("theme"))
+        elif key in accent.WATCHED_KEYS or key == "cyber_accent":
             self.accent_card.sync()
         elif key.startswith("sidebar_bg_"):
             self.background_card.sync()

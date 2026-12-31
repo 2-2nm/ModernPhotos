@@ -15,6 +15,7 @@ DEFAULTS: dict[str, object] = {
     "accent_color": "#0078d4",
     "accent_recent": "",
     "accent_custom": "",
+    "cyber_accent": "lime",  # lime | red | cyan: the Cyberpunk skin's own accent
     "tile_attributes": True,
     "video_duration": True,
     "location_features": False,
@@ -37,6 +38,8 @@ DEFAULTS: dict[str, object] = {
     "window_bg_mode": "none",  # none | picture | mica | acrylic_manual | acrylic: what is behind everything in the main window
     # (mica = the blurred desktop wallpaper, drawn by the app; acrylic_manual = the look of Windows' Acrylic, also drawn by the app;
     # acrylic = the system blur, only while Windows has Transparency effects on)
+    "window_design_dim": 0,  # 0-100: how much black is laid over the Cyberpunk skin's own background
+    "window_bg_design": "",  # which of the skin's own backgrounds (window_bg_mode "skin"); "" = the first
     "window_bg_path": "",
     "window_bg_crop": "0.5,0.5,1.0",  # centre x, centre y, zoom of the part of the picture that is shown
     "window_bg_dim": 65,  # 0-100: how much of the window color is laid over the picture / the Mica wallpaper / the Acrylic

@@ -55,14 +55,15 @@ class CornerCloseButton(CaptionButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         visual = QRectF(0, self._visual_top, self.VISUAL.width(), self.VISUAL.height())
+        radius = getattr(skins.current(), "caption_radius", 16)
         if self.isDown():
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor("#a52315"))
-            painter.drawRoundedRect(visual, 16, 16)
+            painter.drawRoundedRect(visual, radius, radius)
         elif self.underMouse():
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor("#c42b1c"))
-            painter.drawRoundedRect(visual, 16, 16)
+            painter.drawRoundedRect(visual, radius, radius)
         size = self.iconSize()
         icon_rect = QRect(
             round(visual.center().x() - size.width() / 2),
@@ -97,7 +98,7 @@ class DropdownToolButton(QToolButton):
             painter,
             "chevron-down",
             QRectF(self.width() - 18, (self.height() - 10) / 2, 10, 10),
-            theme.palette().icon,
+            (self.underMouse() and getattr(skins.current(), "hover_icon_color", None)) or theme.palette().icon,
             stroke=2.2,
         )
         painter.end()
@@ -161,6 +162,7 @@ class TopBar(QWidget):
         self._close_slot.setFixedSize(CornerCloseButton.VISUAL)
         controls_layout.addWidget(self._close_slot)
         self._controls = controls
+        controls.installEventFilter(self)  # the floating close button follows this box
 
         # Shown by skins with a title bar: brand on the left, "Add folder" and Settings beside the window buttons.
         self.logo = QLabel(self)
@@ -212,6 +214,12 @@ class TopBar(QWidget):
         top = box.top() + (box.height() - CornerCloseButton.VISUAL.height()) // 2
         self.close_button.place(left, top, self.width())
 
+    def eventFilter(self, watched, event) -> bool:
+        # A skin change moves the box only when the layout runs, after TopBar's own resize.
+        if watched is self._controls and event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+            self._place_close_button()
+        return super().eventFilter(watched, event)
+
     SEARCH_MIN_WIDTH = 140
     SEARCH_GAP = 10
 
@@ -230,11 +238,10 @@ class TopBar(QWidget):
         if not fits:
             return
         centre = self.mapFrom(self._window, QPoint(self._window.width() // 2, 0)).x()
-        half = min(centre - left, right - centre)
-        width = int(max(self.SEARCH_MIN_WIDTH, min(metrics.search_max_width, 2 * half)))
-        x = round(centre - width / 2)
-        x = max(left, min(x, right - width))  # too cramped to centre: slide into the free space
-        top = controls.top() + (controls.height() - metrics.search_height) // 2
+        x, width = skins.current().search_span(left, right, centre, metrics.search_max_width)
+        width = max(self.SEARCH_MIN_WIDTH, width)
+        x = max(left, min(x, right - width))
+        top = skins.current().search_top(controls, metrics.search_height)
         self._search.setGeometry(x, top, width, metrics.search_height)
         self._search.raise_()
         if hasattr(self, "_overlay"):

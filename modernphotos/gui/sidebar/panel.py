@@ -119,12 +119,13 @@ class SidebarCard(QFrame):
 
 def compact_width() -> int:
     left, _, right, _ = skins.metrics().sidebar_margins
-    return left + COMPACT_INNER_WIDTH + right
+    return left + (skins.current().compact_inner_width or COMPACT_INNER_WIDTH) + right
 
 
 class Sidebar(QWidget):
     width_changed = Signal(int)
     width_animation_started = Signal(int, int)  # start width, end width
+    compact_chosen = Signal(bool)  # collapsed / expanded with the menu button (not by a narrow window)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -152,7 +153,7 @@ class Sidebar(QWidget):
         self.menu_button.setFixedSize(QSize(34, 34))
         self.menu_button.setToolTip("Navigation")
         self.menu_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.menu_button.clicked.connect(self.toggle_compact)
+        self.menu_button.clicked.connect(self._toggle_by_user)
         self._menu_squeeze = make_animation(self, MENU_SQUEEZE_MS, decelerate())
         self._menu_squeeze.valueChanged.connect(self._on_menu_squeeze)
         self._menu_squeeze.finished.connect(lambda: self.menu_button.setIcon(icon("menu")))
@@ -381,6 +382,19 @@ class Sidebar(QWidget):
         painter.drawPixmap(target, source, QRectF(source.rect()))
         painter.end()
         self.menu_button.setIcon(QIcon(frame))
+
+    def _toggle_by_user(self) -> None:
+        self.toggle_compact()
+        self.compact_chosen.emit(self._compact)
+
+    def restore_compact(self) -> None:
+        """Start collapsed, without the animation."""
+        self._compact = True
+        self.tree.actions_visible = False
+        self.tree.set_compact(True)
+        self._set_compact_visuals(True)
+        self.setFixedWidth(compact_width())
+        self._position_handle()
 
     def toggle_compact(self) -> None:
         self._menu_squeeze.stop()

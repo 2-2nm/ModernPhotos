@@ -273,6 +273,11 @@ def sidebar_accent() -> str:
 
 
 def selection() -> str | None:
+    from .. import skins  # here, not at the top: the skins import this package
+
+    fixed = skins.current().fixed_accent
+    if fixed:
+        return fixed  # the user's choice stays saved for the other skins
     mode = current_mode()
     if mode == MODE_MANUAL:
         return normalize(prefs().get("accent_color"))

@@ -1,6 +1,6 @@
 """Finds the graphics processors in this computer (names, vendor / device ids, integrated or not).
 
-Windows: asks DXGI through `ctypes` (no extra package, no subprocess, does not wake a sleeping
+Windows: asks DXGI (and DXCore) through `ctypes` (no extra package, no subprocess, does not wake a sleeping
 discrete GPU). Other systems return an empty list: the Settings page then only offers
 "None" and "Automatic", because Qt gives no way to pick a GPU for video decoding there.
 
@@ -21,7 +21,8 @@ VENDOR_INTEL = 0x8086
 VENDOR_AMD = 0x1002
 VENDOR_MICROSOFT = 0x1414  # "Microsoft Basic Render Driver" (software)
 _SOFTWARE_FLAG = 2  # DXGI_ADAPTER_FLAG_SOFTWARE
-_INTEGRATED_VRAM_LIMIT = 1 << 30  # single-GPU guess only: Intel / AMD with under 1 GiB of own memory
+_IS_INTEGRATED = 12  # DXCoreAdapterProperty::IsIntegrated
+_INTEGRATED_VRAM_LIMIT = 1 << 30  # fallback guess: Intel / AMD with under 1 GiB of own memory
 
 
 @dataclass(frozen=True)
@@ -113,28 +114,51 @@ def _adapter_desc(adapter: int) -> _AdapterDesc1:
     return desc
 
 
-def _power_saving_luid(factory: int):
-    """LUID of the adapter Windows treats as 'minimum power' (the integrated GPU on a hybrid system)."""
-    iid_factory6 = _guid("c1b6694f-ff09-44a9-b03c-77900a0a1d17")
-    iid_adapter1 = _guid("29038f61-3839-4626-91fd-086879011a05")
-    factory6 = c_void_p()
-    query = _method(factory, 0, c_long, ctypes.POINTER(_GUID), ctypes.POINTER(c_void_p))
-    if query(factory, ctypes.byref(iid_factory6), ctypes.byref(factory6)) != 0 or not factory6.value:
-        return None
+class _Luid(ctypes.Structure):
+    _fields_ = [("LowPart", c_uint32), ("HighPart", c_int32)]
+
+
+def _integrated_flags(luids: list[tuple[int, int]]) -> dict[tuple[int, int], bool]:
+    """What DXCore says each adapter is. Unlike DXGI's GPU preference order, this does not change
+    with the Windows graphics setting of this program. Adapters it cannot answer for are left out."""
+    flags: dict[tuple[int, int], bool] = {}
     try:
-        adapter = c_void_p()
-        enum = _method(
-            factory6.value, 29, c_long, c_uint, c_int32, ctypes.POINTER(_GUID), ctypes.POINTER(c_void_p)
-        )  # EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_MINIMUM_POWER, ...)
-        if enum(factory6.value, 0, 1, ctypes.byref(iid_adapter1), ctypes.byref(adapter)) != 0 or not adapter.value:
-            return None
-        try:
-            desc = _adapter_desc(adapter.value)
-            return (desc.LuidLow, desc.LuidHigh)
-        finally:
-            _release(adapter.value)
+        create = ctypes.WinDLL("dxcore").DXCoreCreateAdapterFactory
+        iid_factory = _guid("78ee5945-c36e-4b13-a669-005dd11c0f06")
+        iid_adapter = _guid("f0db4c7f-fe5a-42a2-bd62-f2a6cf6fc83e")
+        factory = c_void_p()
+        if create(ctypes.byref(iid_factory), ctypes.byref(factory)) != 0 or not factory.value:
+            return flags
+    except (OSError, AttributeError):  # Windows too old for DXCore
+        return flags
+    try:
+        by_luid = _method(
+            factory.value, 4, c_long, ctypes.POINTER(_Luid), ctypes.POINTER(_GUID), ctypes.POINTER(c_void_p)
+        )  # GetAdapterByLuid
+        for low, high in luids:
+            adapter = c_void_p()
+            luid = _Luid(low, high)
+            if by_luid(factory.value, ctypes.byref(luid), ctypes.byref(iid_adapter), ctypes.byref(adapter)) != 0:
+                continue
+            if not adapter.value:
+                continue
+            try:
+                supported = _method(adapter.value, 5, ctypes.c_bool, c_uint32)  # IsPropertySupported
+                if not supported(adapter.value, _IS_INTEGRATED):
+                    continue
+                value = ctypes.c_bool()
+                get = _method(adapter.value, 6, c_long, c_uint32, c_size_t, c_void_p)  # GetProperty
+                if get(adapter.value, _IS_INTEGRATED, ctypes.sizeof(value), ctypes.byref(value)) == 0:
+                    flags[(low, high)] = value.value
+            finally:
+                _release(adapter.value)
     finally:
-        _release(factory6.value)
+        _release(factory.value)
+    return flags
+
+
+def _guess_integrated(vendor_id: int, video_memory: int) -> bool:
+    return vendor_id in (VENDOR_INTEL, VENDOR_AMD) and video_memory < _INTEGRATED_VRAM_LIMIT
 
 
 def _detect_windows() -> list[Gpu]:
@@ -159,10 +183,10 @@ def _detect_windows() -> list[Gpu]:
             if desc.Flags & _SOFTWARE_FLAG or desc.VendorId == VENDOR_MICROSOFT:
                 continue
             found.append((desc, (desc.LuidLow, desc.LuidHigh)))
-        power_saving = _power_saving_luid(factory.value) if len(found) > 1 else None
     finally:
         _release(factory.value)
 
+    flags = _integrated_flags([luid for _desc, luid in found])
     gpus: list[Gpu] = []
     seen: set[str] = set()
     for desc, luid in found:
@@ -170,10 +194,9 @@ def _detect_windows() -> list[Gpu]:
         if key in seen:  # two identical cards share ids: the first one stands for both
             continue
         seen.add(key)
-        if len(found) > 1 and power_saving is not None:
-            integrated = luid == power_saving
-        else:
-            integrated = desc.VendorId in (VENDOR_INTEL, VENDOR_AMD) and desc.DedicatedVideoMemory < _INTEGRATED_VRAM_LIMIT
+        integrated = flags.get(luid)
+        if integrated is None:
+            integrated = _guess_integrated(desc.VendorId, desc.DedicatedVideoMemory)
         gpus.append(Gpu(key, desc.Description.strip(), desc.VendorId, desc.DeviceId, int(desc.DedicatedVideoMemory), integrated))
     gpus.sort(key=lambda g: (g.integrated, -g.video_memory))  # dedicated first
     return gpus

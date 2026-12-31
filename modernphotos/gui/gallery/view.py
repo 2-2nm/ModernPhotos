@@ -31,6 +31,7 @@ from .model import GalleryModel
 from ..backdrop import backdrop
 from ..backdrop.sheet import paint_sheet
 from ..common.icons import draw_icon
+from . import date_column
 from .layout import justify_rows, square_rows
 from ..common.motion import (
     DURATION_NORMAL,
@@ -805,7 +806,7 @@ class GalleryView(QAbstractScrollArea):
                     self._headers.append((y, label, end - start))
                     self._header_tops.append(y)
                     self._header_ranges.append((start, end))
-                    y += HEADER_HEIGHT
+                    y += 0 if skins.current().date_column else HEADER_HEIGHT
                 if self._square:
                     packed = square_rows(end - start, width, self._row_height, skins.metrics().tile_gap)
                 else:
@@ -833,6 +834,8 @@ class GalleryView(QAbstractScrollArea):
         self.viewport().update()
 
     def _range_active(self) -> bool:
+        if skins.current().date_column:  # the date column replaces this header
+            return False
         return self._visible_range and self._model is not None and self._model.sort_mode().by_date
 
     def _visible_range_text(self) -> str:
@@ -1105,6 +1108,8 @@ class GalleryView(QAbstractScrollArea):
         self._model.set_wanted_rows(edge(first, 0), edge(last, -1), edge(dest_first, 0), edge(dest_last, -1))
 
     def _paint_sticky_header(self, painter: QPainter) -> None:
+        if skins.current().date_column:
+            return
         if self._range_active() and self._rows:
             self._paint_range_header(painter)
             return
@@ -1190,6 +1195,8 @@ class GalleryView(QAbstractScrollArea):
         if not self.is_selecting() or not self._headers or self._in_timeline(point):
             return None
         offset = self.verticalScrollBar().value()
+        if skins.current().date_column:
+            return date_column.hit(self._headers, offset, point)
         if point.y() < skins.metrics().grid_top_padding + HEADER_HEIGHT - 2:
             position, y_view = self._sticky_position(), skins.metrics().grid_top_padding
         else:
@@ -1219,7 +1226,7 @@ class GalleryView(QAbstractScrollArea):
     def _index_at(self, point: QPoint) -> int | None:
         if not self._rows or self._in_timeline(point):
             return None
-        if point.y() < skins.metrics().grid_top_padding + HEADER_HEIGHT - 2:
+        if not skins.current().date_column and point.y() < skins.metrics().grid_top_padding + HEADER_HEIGHT - 2:
             return None
         y = point.y() + self.verticalScrollBar().value()
         position = bisect_right(self._row_tops, y) - 1
@@ -1347,7 +1354,7 @@ class GalleryView(QAbstractScrollArea):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         clip = QPainterPath()
-        clip.addRoundedRect(target, skins.metrics().tile_radius, skins.metrics().tile_radius)
+        clip.addPath(skins.current().tile_path(QRectF(target), skins.metrics().tile_radius))
         painter.setClipPath(clip)
         painter.drawPixmap(target, source, _cover_rect(QSizeF(source.size()), target.size()))
         painter.end()
@@ -1375,6 +1382,9 @@ class GalleryView(QAbstractScrollArea):
         flip = self._flip
         progress = self._flip_progress() if flip is not None else 1.0
         view_top, view_bottom = top - offset, bottom - offset
+        if skins.current().date_column:
+            date_column.paint(painter, self._headers, self._header_ranges, self._model, offset)
+            return
         for position, (y, text, count) in enumerate(self._headers):
             y_view = y - offset
             alpha = 1.0
@@ -1420,21 +1430,20 @@ class GalleryView(QAbstractScrollArea):
             # While gliding, cache at the final size so the tiles are crisp once they land.
             target = self._rects[index].size() if self._flip is not None else QSize(int(rect.width()), int(rect.height()))
             tile, exact = self._tile_pixmap(key, pixmap, target)
-        if tile is None:
-            if pixmap is not None and not pixmap.isNull():
-                self._draw_source(painter, rect, pixmap)
-                self._starved.append(rect.toRect().adjusted(-1, -1, 1, 1))
-            else:
-                self._fill_rounded(painter, rect, _tone("placeholder"))
+        if pixmap is None or pixmap.isNull():
+            self._fill_rounded(painter, rect, _tone("placeholder"))
         else:
-            if not exact:
+            if tile is None or not exact:
                 self._starved.append(rect.toRect().adjusted(-1, -1, 1, 1))
+            # A starved tile fades like a built one: drawn solid, it would blink when the fade starts.
             fade = min(1.0, model.loaded_age(item) / FADE_SECONDS)
             if fade < 1.0:
                 self._fading_rects.append(rect.toRect().adjusted(-1, -1, 1, 1))
                 self._fill_rounded(painter, rect, _tone("placeholder"))
                 painter.setOpacity(1.0 - (1.0 - fade) ** 3)
-            if exact and self._flip is None:
+            if tile is None:
+                self._draw_source(painter, rect, pixmap)
+            elif exact and self._flip is None:
                 painter.drawPixmap(rect.topLeft(), tile)  # 1:1 blit, the fast path
             else:
                 painter.drawPixmap(rect, tile, QRectF(0.0, 0.0, float(tile.width()), float(tile.height())))
@@ -1477,7 +1486,7 @@ class GalleryView(QAbstractScrollArea):
     def _draw_source(painter: QPainter, rect: QRectF, source: QPixmap) -> None:
         painter.save()
         clip = QPainterPath()
-        clip.addRoundedRect(rect, skins.metrics().tile_radius, skins.metrics().tile_radius)
+        clip.addPath(skins.current().tile_path(QRectF(rect), skins.metrics().tile_radius))
         painter.setClipPath(clip)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
@@ -1486,11 +1495,12 @@ class GalleryView(QAbstractScrollArea):
 
     @staticmethod
     def _fill_rounded(painter: QPainter, rect: QRectF, color: QColor, radius: float | None = None) -> None:
-        if radius is None:
-            radius = skins.metrics().tile_radius
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(color)
-        painter.drawRoundedRect(rect, radius, radius)
+        if radius is None:
+            painter.drawPath(skins.current().tile_path(rect, skins.metrics().tile_radius))
+        else:
+            painter.drawRoundedRect(rect, radius, radius)
 
     def _paint_timeline(self, painter: QPainter) -> None:
         bar = self.verticalScrollBar()
@@ -1585,7 +1595,7 @@ class GalleryView(QAbstractScrollArea):
     def _paint_hover_shade(painter: QPainter, rect: QRectF) -> None:
         painter.save()
         clip = QPainterPath()
-        clip.addRoundedRect(rect, skins.metrics().tile_radius, skins.metrics().tile_radius)
+        clip.addPath(skins.current().tile_path(QRectF(rect), skins.metrics().tile_radius))
         painter.setClipPath(clip)
         solid, clear = QColor(0, 0, 0, SHADE_ALPHA), QColor(0, 0, 0, 0)
         top = QRectF(rect.left(), rect.top(), rect.width(), SHADE_HEIGHT)
@@ -1604,10 +1614,12 @@ class GalleryView(QAbstractScrollArea):
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         inset = width / 2
-        painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), skins.metrics().tile_radius, skins.metrics().tile_radius)
+        painter.drawPath(skins.current().tile_path(rect.adjusted(inset, inset, -inset, -inset), skins.metrics().tile_radius))
 
     def _paint_check(self, painter: QPainter, rect: QRectF, selected: bool, pulse: float = 1.0) -> None:
         circle = QRectF(self._check_rect(rect.toRect()))
+        if skins.current().paint_check(painter, circle, selected):
+            return
         painter.save()
         if selected and pulse < 1.0:
             t = pulse - 1.0
@@ -1637,18 +1649,19 @@ class GalleryView(QAbstractScrollArea):
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         area = QRectF(0.0, 0.0, width, BADGE_HEIGHT)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(BADGE_BACKGROUND)
-        painter.drawRoundedRect(area, BADGE_HEIGHT / 2, BADGE_HEIGHT / 2)
-        painter.setFont(font)
-        painter.setPen(QColor("#ffffff"))
-        painter.drawText(area, Qt.AlignmentFlag.AlignCenter, label)
+        if not skins.current().paint_badge(painter, area, label):
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(BADGE_BACKGROUND)
+            painter.drawRoundedRect(area, BADGE_HEIGHT / 2, BADGE_HEIGHT / 2)
+            painter.setFont(font)
+            painter.setPen(QColor("#ffffff"))
+            painter.drawText(area, Qt.AlignmentFlag.AlignCenter, label)
         painter.end()
         self._badges[label] = (ratio, pixmap)
         return pixmap
 
     def _paint_badge(self, painter: QPainter, rect: QRectF, label: str) -> None:
-        painter.drawPixmap(QPointF(rect.left() + 8, rect.bottom() - BADGE_HEIGHT - 8), self._badge_pixmap(label))
+        painter.drawPixmap(QPointF(rect.left() + skins.current().badge_inset, rect.bottom() - BADGE_HEIGHT - skins.current().badge_inset), self._badge_pixmap(label))
 
     def set_duplicate_paths(self, paths: set[str]) -> None:
         """Photos to mark as copies of another photo (a small badge next to the format badge)."""

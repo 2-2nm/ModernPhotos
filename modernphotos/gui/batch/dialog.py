@@ -35,6 +35,7 @@ _MAX_LISTED_FAILURES = 4
 class BatchMode(Enum):
     PACK = "pack"
     UNPACK = "unpack"
+    CONVERT = "convert"
     DUMP = "pack"  # the old names stay as aliases
     RESTORE = "unpack"
 
@@ -63,7 +64,6 @@ class BatchDialog(FloatDialog):
         )
         self._random_names = DialogCheck(f"Rename files to random {RANDOM_NAME_DIGITS}-digit numbers")
         self._random_names.setToolTip("The original name stays inside the .npi and is still shown in the app")
-        self._random_names.setVisible(dumping)
 
         self._output = make_input()
         self._output.setPlaceholderText("Output folder")
@@ -106,6 +106,7 @@ class BatchDialog(FloatDialog):
         options.addWidget(self._random_names)
         options.addWidget(self._delete)
         self.body.addLayout(options)
+        self._random_names.setVisible(dumping)
 
         panel = QFrame()
         panel.setObjectName("DialogPanel")

@@ -22,6 +22,7 @@ Version: 1.2.25.01.27
 
 # Notes
 - this update focuses on polishing the UI/UX and adds a new Winter skin
+- missing icon in the sidebar fixed in the 1.2.26.01.27 version
 
 # New feature
 - new Winter skin (dark and light): snow on the main window and sidebar,

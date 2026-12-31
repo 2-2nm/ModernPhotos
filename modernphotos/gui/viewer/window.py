@@ -643,12 +643,23 @@ class ViewerWindow(QWidget):
         if not self._fader.is_shown():
             self._fader.fade_to(1.0)
 
+    def _pointer_on(self, widget: QWidget) -> bool:
+        """Whether the pointer is on `widget` right now. underMouse() is not used: Windows can lose the
+        leave event of this frameless window, and a stale flag would keep the controls up for good."""
+        position = QCursor.pos()
+        return (
+            widget.isVisible()
+            and not self.isMinimized()
+            and self.rect().contains(self.mapFromGlobal(position))
+            and widget.rect().contains(widget.mapFromGlobal(position))
+        )
+
     def _chrome_busy(self) -> bool:
-        if self._menu_open or self._info.underMouse() or self._info.is_editing():
+        if self._menu_open or self._pointer_on(self._info) or self._info.is_editing():
             return True
         if self._immersive():
             return bool(QApplication.mouseButtons())
-        return self._video_bar.volume_popup().underMouse() or any(widget.underMouse() for widget in self._chrome)
+        return any(self._pointer_on(widget) for widget in (self._video_bar.volume_popup(), *self._chrome))
 
     def _on_idle(self) -> None:
         if self._editor is not None:

@@ -262,7 +262,7 @@ class NavMotionMixin:
         painter.setPen(Qt.PenStyle.NoPen)
         radius = skins.metrics().row_radius
         painter.setBrush(tone(skins.current().nav_highlight))
-        painter.drawRoundedRect(QRectF(0, lead_top + 1, width, height - 2), radius, radius)
+        painter.drawPath(skins.current().tile_path(QRectF(0, lead_top + 1, width, height - 2), radius))
         skins.current().paint_nav_marker(painter, lead_top, height, tone("accent"))
 
     @property

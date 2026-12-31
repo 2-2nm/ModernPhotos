@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QMenu, QPushButton, QToolButt
 
 from ...config import ROW_PRESETS
 from ..common.icons import icon, icon_with_chevron
+from .. import skins
 from ..common.motion import AnimatedMenu
 from ..common.redate_dialog import open_redate
 from ..gallery.model import KindFilter, SortMode
@@ -46,6 +47,7 @@ class ToolbarMixin:
 
         self._move_copy_button = DropdownToolButton("move-copy", "Move/copy", "Move or copy")
         move_copy_menu = AnimatedMenu(self)
+        move_copy_menu.section_titles = ("MOVE / COPY_",)
         move_action = move_copy_menu.addAction(icon("folder"), "Move to folder...")
         move_action.triggered.connect(lambda: self._move_or_copy_selected(move=True))
         copy_to_action = move_copy_menu.addAction(icon("copy"), "Copy to folder...")
@@ -56,6 +58,7 @@ class ToolbarMixin:
 
         self._album_button = self._tool_button("album", "Add to album", menu=True)
         album_menu = AnimatedMenu(self)
+        album_menu.section_titles = ("ALBUM_",)
         album_menu.aboutToShow.connect(lambda: self._refill_album_menu(album_menu))  # albums may have changed
         self._set_button_menu(self._album_button, album_menu)
         self._album_button.hide()
@@ -85,7 +88,7 @@ class ToolbarMixin:
         self._set_button_menu(filter_button, self._build_filter_menu())
         toolbar.addWidget(filter_button)
 
-        layout_button = self._tool_button(self._layout_icon_name(), "Thumbnail size", menu=True)
+        layout_button = self._tool_button(self._layout_icon_name(), "Layout", menu=True)
         self._layout_button = layout_button
         self._set_button_menu(layout_button, self._build_size_menu())
         toolbar.addWidget(layout_button)
@@ -93,6 +96,7 @@ class ToolbarMixin:
         more = self._tool_button("more", "More")
         more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         more_menu = AnimatedMenu(self)
+        more_menu.section_titles = ("SELECTION_", "DATE_", "LIBRARY_")
         self._select_all_action.setIcon(icon("select-all"))
         self._select_none_action = self._action("Select none	Esc", None, self._view.clear_selection)
         self._select_none_action.setIcon(icon("close"))
@@ -126,7 +130,7 @@ class ToolbarMixin:
         """Attach a toolbar dropdown; it opens centred under its button."""
         button.setMenu(menu)
         if isinstance(menu, AnimatedMenu):
-            menu.centre_on(button)
+            menu.open_from_button(button)
 
     def _tool_button(self, name: str, tooltip: str, menu: bool = False) -> QToolButton:
         button = QToolButton()
@@ -192,6 +196,7 @@ class ToolbarMixin:
             apply()
 
         menu = AnimatedMenu(self)
+        menu.section_titles = ("SORT BY_", "ORDER_")
         self._add_choice_group(menu, list(self._SORT_KEYS), key, choose_key)
         menu.addSeparator()
         self._add_choice_group(
@@ -207,7 +212,9 @@ class ToolbarMixin:
             self._view.begin_transition()
             self._model.set_kind_filter(kind)
 
-        return self._exclusive_menu(entries, self._model.kind_filter(), apply_kind)
+        menu = self._exclusive_menu(entries, self._model.kind_filter(), apply_kind)
+        menu.section_titles = ("SHOW_",)
+        return menu
 
     def _layout_icon_name(self) -> str:
         return "layout-square" if self._view.square() else "layout"
@@ -217,6 +224,7 @@ class ToolbarMixin:
         glyphs = {"Small": "size-small", "Medium": "size-medium", "Large": "size-large"}
         entries = [(label, height, glyphs.get(label, "size-medium")) for label, height in ROW_PRESETS]
         menu = AnimatedMenu(self)
+        menu.section_titles = ("LAYOUT_", "SIZE_", "DATE HEADER_")
         shapes = [("River", False, "layout"), ("Square", True, "layout-square")]
         shape_actions = self._add_choice_group(menu, shapes, self._view.square(), self._set_square)
         menu.addSeparator()
@@ -228,9 +236,11 @@ class ToolbarMixin:
 
         def refresh_checks() -> None:
             by_date = self._model.sort_mode().by_date
+            # A skin with its own date column has no "Visible range" header.
+            supported = not skins.current().date_column
             for action, enabled in header_actions:
-                action.setChecked(enabled == self._view.visible_range())
-                action.setEnabled(by_date)
+                action.setChecked(enabled == (self._view.visible_range() and supported))
+                action.setEnabled(by_date and (supported or not enabled))
             nearest = min(ROW_PRESETS, key=lambda preset: abs(preset[1] - self._view.row_height()))[1]
             for action, height in size_actions:
                 action.setChecked(height == nearest)

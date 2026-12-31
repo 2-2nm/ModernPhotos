@@ -6,6 +6,7 @@ from PySide6.QtCore import QEasingCurve, QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QFrame, QStyle, QStyledItemDelegate, QTreeWidget, QTreeWidgetItem, QVBoxLayout
 
+from .. import skins
 from ..common.frost import frosted_backdrop
 from ..common.icons import draw_icon
 from ..common.motion import FrameAnimation, SmoothWheelMixin, make_animation
@@ -58,7 +59,7 @@ class _Delegate(QStyledItemDelegate):
         if current or option.state & QStyle.StateFlag.State_MouseOver:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(tone("sidebar_hover"))
-            painter.drawRoundedRect(QRectF(row), 6, 6)
+            painter.drawPath(skins.current().tile_path(QRectF(row), 6))
         left = 12 + INDENT * self._view.depth(item)
         centre = row.center().y()
         kind = source.data(0, KIND_ROLE) if source is not None else ADD_FOLDER

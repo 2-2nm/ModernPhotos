@@ -1,5 +1,6 @@
 import ctypes
 import os
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRect, QSettings, QSize, QTimer, Qt
@@ -22,6 +23,7 @@ from ...services.index import MediaIndex
 from ...services.thumbcache import ThumbnailCache
 from ..backdrop import BackdropRoot, backdrop
 from ..backdrop import system as backdrop_system
+from ..batch.convert_dialog import ConvertDialog
 from ..batch.dialog import BatchDialog, BatchMode
 from ..common.icons import icon, icon_with_chevron, pixmap, themed_pixmap
 from ..common.motion import PageTransition
@@ -134,6 +136,9 @@ class MainWindow(
         saved_sidebar_width = self._settings.value("sidebar_width", DEFAULT_EXPANDED_WIDTH, int)
         self._sidebar.set_expanded_width(saved_sidebar_width, persist=False)
         self._sidebar.width_changed.connect(self._remember_sidebar_width)
+        if self._settings.value("sidebar_compact", False, bool):
+            self._sidebar.restore_compact()
+        self._sidebar.compact_chosen.connect(self._remember_sidebar_compact)
         self._sidebar.width_animation_started.connect(self._on_sidebar_width_animation)
         self._sidebar.tree.set_library(self._library, self._excluded)
         self._sidebar.tree.scope_selected.connect(self._on_scope_selected)
@@ -178,6 +183,7 @@ class MainWindow(
         self._settings_page.clear_cache_requested.connect(self._clear_cache)
         self._settings_page.dump_requested.connect(lambda: self._open_batch(BatchMode.DUMP))
         self._settings_page.restore_requested.connect(lambda: self._open_batch(BatchMode.RESTORE))
+        self._settings_page.convert_requested.connect(lambda: self._open_batch(BatchMode.CONVERT))
         self._settings_page.restore_folder_requested.connect(self._restore_folder)
         self._settings_page.set_hidden_folders(self._visible_excluded())
         self._connect_duplicates()
@@ -368,7 +374,7 @@ class MainWindow(
         return self.centralWidget().size()
 
     def _on_preference_changed(self, key: str) -> None:
-        if key == "skin":
+        if key == "skin" or (key == "cyber_accent" and skins.current().accent_choices):
             theme.apply_theme(QApplication.instance())
             self._apply_skin()
         elif key == "theme":
@@ -487,6 +493,9 @@ class MainWindow(
             self._title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             self._subtitle.hide()
             self._sync_title_margins()
+            skin = self._skin  # the attached one: while the skin changes, current() is ahead of it
+            if skin is not None and skin.tabbed_settings:  # its Settings page has its own title
+                skin.decorate_header(self)
             return
         self._title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
         self._subtitle.show()
@@ -539,6 +548,7 @@ class MainWindow(
                 if packed:
                     subtitle += f", {packed} in NPI"
         self._subtitle.setText(subtitle)
+        skins.current().decorate_header(self)
         self._sync_title_margins()
         self._view.set_empty_text(self._empty_message())
 
@@ -573,13 +583,17 @@ class MainWindow(
     def _remember_row_height(self, height: int) -> None:
         self._settings.setValue("row_height", height)
 
+    def _remember_sidebar_compact(self, compact: bool) -> None:
+        self._settings.setValue("sidebar_compact", compact)
+
     def _remember_sidebar_width(self, width: int) -> None:
         self._settings.setValue("sidebar_width", width)
 
     def _open_batch(self, mode: BatchMode) -> None:
         scope = self._model.scope()
         start = scope.path if scope.kind == "folder" and scope.path else (self._library[0] if self._library else None)
-        dialog = BatchDialog(mode, start, self)
+        kind = ConvertDialog if mode is BatchMode.CONVERT else partial(BatchDialog, mode)
+        dialog = kind(start, self)
         dialog.exec()
         changed = dialog.changed
         dialog.deleteLater()

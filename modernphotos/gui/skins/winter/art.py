@@ -15,7 +15,7 @@ PINE_GREEN = QColor("#1f6b4a")
 SWITCH_GREEN = QColor("#1e6b3a")
 LIGHT_COLORS = (QColor("#e0444f"), QColor("#f2c14e"), QColor("#4f9be8"), QColor("#3fae78"))
 
-# --- SVG drawings (same shapes as the design) ----------------------------------------
+# // SVG drawings (same shapes as the design)
 BACK_HILL = """<path d="M0 190 Q55 150 110 185 T206 170 V300 H0Z" fill="{hill2}"></path>"""
 TREES = """<g fill="{pine}"><path d="M34 90 L52 122 H43 L60 150 H49 L68 186 H0 L19 150 H8 L25 122 H16Z"></path><path d="M172 118 L186 142 H179 L193 165 H184 L199 192 H145 L160 165 H151 L165 142 H158Z"></path></g>
 <g fill="{snow}"><path d="M34 90 L45 110 L38 107 L34 113 L29 106 L23 110Z"></path><path d="M172 118 L181 133 L175 131 L172 136 L168 131 L163 133Z"></path></g>"""
@@ -206,7 +206,7 @@ def paint_sidebar_winter_scene(painter: QPainter, rect: QRectF, corner_radius: f
     painter.restore()
 
 
-# --- painted directly ----------------------------------------------------------------
+# // painted directly
 
 def paint_snow_dots(painter: QPainter, rect: QRectF, dark: bool, seed: int = 1, spacing: int = 10000) -> None:
     """Scatter still snow dots across `rect`, about one for every `spacing` square pixels."""
@@ -230,7 +230,7 @@ def paint_snow_dots(painter: QPainter, rect: QRectF, dark: bool, seed: int = 1, 
     painter.restore()
 
 
-# --- knitted scarf -------------------------------------------------------------------
+# // knitted scarf
 
 SCARF_COLORS = ("#c22b3a", "#f7f1e6", "#e8b54a")  # wool, stripe, thin accent line
 

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QPainterPath
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,20 @@ class Skin:
     title_icon_color = None  # title pill icon; None follows the theme
     settings_nav_accent_text = False
     page_tone = "chrome"
+    date_column = False
+    menu_sheet = ""  # style of the toolbar menus when the skin paints them itself (paint_menu)
+    font_family: str | None = None  # sidebar text; None keeps the app font
+    fixed_accent: str | None = None  # set when the skin has its own accent: the Accent color setting is greyed out
+    show_nav_counts = True
+    badge_inset = 8
+    nav_row_height: int | None = None
+    accent_choices: tuple[tuple[str, str], ...] = ()  # (label, key): the skin's own accent colors, instead of the app's
+    fixed_theme: str | None = None  # set when the skin ignores Light / Dark: that setting is greyed out
+    tabbed_settings = False  # Settings as tabs across the top instead of the category list
+    opacity_presets: tuple[int, ...] = ()  # tabbed Settings: these choices instead of the opacity slider
+    backgrounds: dict[str, str] = {}  # window backgrounds only this skin has: id -> label
+    steady_settings_nav = False  # the Settings category list stays put while the page slides in
+    compact_inner_width: int | None = None
     dark_colors: dict = {}
     light_colors: dict = {}
 
@@ -44,14 +58,48 @@ class Skin:
         hover.setAlpha(110)
         return hover, QColor(palette.control)
 
+    def paint_background(self, design: str, painter, width: int, height: int) -> None:
+        pass
+
     def stylesheet(self, palette) -> str:
         return ""
+
+    def paint_badge(self, painter, area, label: str) -> bool:
+        return False
+
+    def paint_check(self, painter, rect, selected: bool) -> bool:
+        return False
+
+    def paint_menu(self, menu) -> None:
+        pass
+
+    def nav_label(self, text: str) -> str:
+        return text
+
+    def tile_path(self, rect, radius: float) -> QPainterPath:
+        path = QPainterPath()
+        path.addRoundedRect(rect, radius, radius)
+        return path
+
+    def decorate_header(self, window) -> None:
+        pass
+
+    def paint_date(self, painter, rect, position: int, timestamp: float, count: int) -> None:
+        pass
 
     def arrange_top_bar(self, bar, layout) -> None:
         raise NotImplementedError
 
     def search_bounds(self, bar) -> tuple[int, int]:
         raise NotImplementedError
+
+    def search_span(self, left: int, right: int, centre: int, maximum: int) -> tuple[int, int]:
+        half = min(centre - left, right - centre)
+        width = max(0, min(maximum, 2 * half))
+        return round(centre - width / 2), width
+
+    def search_top(self, controls, height: int) -> int:
+        return controls.top() + (controls.height() - height) // 2
 
     def attach(self, window) -> None:
         raise NotImplementedError

@@ -25,6 +25,7 @@ from ..npi import (
     write_npi,
 )
 from ..npi.container import read_payload
+from ..npi.exiftext import exif_to_bytes
 from ..npi.formats import ImageFormat
 
 TAG_ORIENTATION = 0x0112
@@ -69,7 +70,7 @@ def _fix_exif(exif: Image.Exif, width: int, height: int, is_tiff: bool = False) 
             ifd[TAG_PIXEL_X] = width
         if TAG_PIXEL_Y in ifd:
             ifd[TAG_PIXEL_Y] = height
-        return exif.tobytes() if len(exif) else b""
+        return exif_to_bytes(exif) if len(exif) else b""
     except Exception:
         return b""
 

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QStyle, QStyleOptionViewItem, QStyledItemDelegate
 from ..common.icons import draw_icon
 from ..theme import theme
 from .. import skins
+from .nav_numbers import nav_number, paint_compact_number
 from .metrics import (
     CHEVRON_GAP,
     COUNT_ROLE,
@@ -56,7 +57,8 @@ GROUP_POINT_SIZE = 9.0
 
 def sidebar_font(base: QFont, size: float, weight: QFont.Weight) -> QFont:
     font = QFont(base)
-    font.setFamilies(theme.FONT_FAMILIES)
+    family = skins.current().font_family
+    font.setFamilies([family, *theme.FONT_FAMILIES] if family else theme.FONT_FAMILIES)
     font.setPointSizeF(size)
     font.setWeight(weight)
     font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
@@ -70,7 +72,7 @@ class NavDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option, index: QModelIndex) -> QSize:
         kind = index.data(KIND_ROLE)
-        height = SEPARATOR_HEIGHT if kind == "separator" else ROW_HEIGHT
+        height = SEPARATOR_HEIGHT if kind == "separator" else skins.current().nav_row_height or ROW_HEIGHT
         scale = self._tree.reveal_scale(index)
         if scale < 1.0:
             height = max(0, round(height * scale))
@@ -116,7 +118,7 @@ class NavDelegate(QStyledItemDelegate):
         if hovered and not selected and kind != "group":
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(tone("sidebar_hover"))
-            painter.drawRoundedRect(QRectF(row), skins.metrics().row_radius, skins.metrics().row_radius)
+            painter.drawPath(skins.current().tile_path(QRectF(row), skins.metrics().row_radius))  # same shape as the selection
         self._paint_content(painter, option, index, row, kind, selected)
         painter.restore()
 
@@ -127,7 +129,16 @@ class NavDelegate(QStyledItemDelegate):
         muted = tone("nav_active_fg") if selected and skins.current().nav_accent_text else tone("text_muted")
         centre = row.center().y()
 
-        if kind == "group" and not compact:
+        number = nav_number(self._tree, index, KIND_ROLE) if skins.current().date_column else 0
+
+        if number and compact:
+            label = skins.current().nav_label(str(index.data(Qt.ItemDataRole.DisplayRole)))
+            area = QRect(0, row.top(), self._tree.viewport().width(), row.height())
+            painter.setFont(sidebar_font(painter.font(), ITEM_POINT_SIZE, QFont.Weight.Normal))
+            paint_compact_number(painter, area, number, label, foreground if selected else muted)
+            return
+
+        if kind == "group" and not compact and not number:
             font = sidebar_font(painter.font(), GROUP_POINT_SIZE, QFont.Weight.DemiBold)
             font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.6)
             painter.setFont(font)
@@ -150,7 +161,12 @@ class NavDelegate(QStyledItemDelegate):
             icon_x = left + FOLDER_ICON_X
         else:
             icon_x = left + NAV_ICON_X
-        draw_icon(painter, name, QRectF(icon_x, centre - 8.5, 17, 17), foreground, stroke=1.7)
+        if number:
+            painter.setFont(sidebar_font(painter.font(), ITEM_POINT_SIZE, QFont.Weight.Bold))
+            painter.setPen(foreground if selected else muted)
+            painter.drawText(QRect(icon_x - 3, row.top(), 24, row.height()), Qt.AlignmentFlag.AlignCenter, f"{number:02d}")
+        else:
+            draw_icon(painter, name, QRectF(icon_x, centre - 8.5, 17, 17), foreground, stroke=1.7)
         if compact:
             return
 
@@ -173,7 +189,7 @@ class NavDelegate(QStyledItemDelegate):
             count = index.data(COUNT_ROLE)
         if kind == "section":
             right_limit = row.right() - (60 if index.data(PATH_ROLE) == "section:folders" else 36)
-        if count is not None:
+        if count is not None and skins.current().show_nav_counts:
             count_font = QFont(font)
             count_font.setPointSizeF(COUNT_POINT_SIZE)
             painter.setFont(count_font)
@@ -191,7 +207,7 @@ class NavDelegate(QStyledItemDelegate):
             text_left,
             self._baseline(painter, centre),
             painter.fontMetrics().elidedText(
-                index.data(Qt.ItemDataRole.DisplayRole), Qt.TextElideMode.ElideRight, text_width
+                skins.current().nav_label(str(index.data(Qt.ItemDataRole.DisplayRole))), Qt.TextElideMode.ElideRight, text_width
             ),
         )
         if kind == "section":
@@ -222,5 +238,5 @@ class NavDelegate(QStyledItemDelegate):
             if self._tree.add_hovered:
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(tone("sidebar_hover"))
-                painter.drawRoundedRect(QRectF(row.right() - 59, centre - 12, 24, 24), 8, 8)
+                painter.drawPath(skins.current().tile_path(QRectF(row.right() - 59, centre - 12, 24, 24), 8))
             draw_icon(painter, "add-folder", QRectF(row.right() - 55, centre - 8, 16, 16), tone("text"), stroke=1.7)

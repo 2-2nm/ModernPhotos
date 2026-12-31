@@ -5,10 +5,12 @@ import time
 from PySide6.QtCore import (
     QAbstractAnimation,
     QEasingCurve,
+    QEvent,
     QObject,
     QPoint,
     QPointF,
     QRect,
+    QRectF,
     QSize,
     Qt,
     QTimer,
@@ -24,6 +26,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPixmap,
+    QRegion,
 )
 from PySide6.QtWidgets import QApplication, QMenu, QScrollArea, QWidget
 
@@ -259,6 +262,8 @@ def opens_upward(top: int, height: int, pointer_y: int) -> bool:
 
 
 MENU_RADIUS = 8  # keep in step with QMenu border-radius in theme.py
+BUTTON_MENU_GAP = 4  # between a toolbar button and the menu that opens above it
+DROPDOWN_GAP = 4  # between a select box and its list, on either side
 SHORTCUT_EDGE = 14  # shortcut text ends here, in line with the submenu chevron
 
 
@@ -288,12 +293,41 @@ class AnimatedMenu(QMenu):
         self._hidden_children: list[QWidget] = []
         self._open_cursor_pos: QPoint | None = None
         self._centre_widget: QWidget | None = None
+        self._button: QWidget | None = None  # toolbar button this menu belongs to
+        self._select_box: QWidget | None = None  # select box this list drops from
         self._backdrop: QPixmap | None = None  # blurred window content behind the menu (acrylic look)
+        # Toolbar menus only: headings for the groups, shown by skins that draw their own menus.
+        self.section_titles: tuple[str, ...] = ()
+        self._titles: dict[QAction, str] = {}
+        self._title_action: QAction | None = None
+        self._skinned = False
 
     def centre_on(self, widget: QWidget | None) -> None:
-        """Open this menu horizontally centred under ``widget`` (a toolbar button) instead of
-        left-aligned with it. It is still kept inside the window and the screen."""
+        """Centre this menu horizontally on ``widget`` instead of left-aligning it. Only the
+        horizontal position: the side it opens on comes from open_from_button / drop_from."""
         self._centre_widget = widget
+
+    def open_from_button(self, button: QWidget) -> None:
+        """Toolbar menu: centred on its button, below it if the window has room, else above
+        (a bar at the bottom of the window). It never covers the button."""
+        self.centre_on(button)
+        self._button, self._select_box = button, None
+
+    def drop_from(self, box: QWidget) -> None:
+        """Select box list: drops down from the box, and only goes above when there is no room below."""
+        self.centre_on(box)
+        self._select_box, self._button = box, None
+
+    def _side_of(self, anchor: QWidget, height: int, bounds: QRect, gap_below: int, gap_above: int) -> tuple[int, bool] | None:
+        """(y, grows upward) for a menu beside ``anchor``; None when neither side has room."""
+        top = anchor.mapToGlobal(QPoint(0, 0)).y()
+        below = top + anchor.height() + gap_below
+        if below + height - 1 <= bounds.bottom():
+            return below, False
+        above = top - height - gap_above
+        if above >= bounds.top():
+            return above, True
+        return None
 
     @property
     def animation_duration(self) -> int:
@@ -319,6 +353,7 @@ class AnimatedMenu(QMenu):
             return
 
         self._stop_animation()
+        self._apply_skin()
         self.ensurePolished()
         self.adjustSize()
         end, self._upward = self._resolve_placement(self.pos(), self.size(), QCursor.pos())
@@ -350,6 +385,36 @@ class AnimatedMenu(QMenu):
         animation.finished.connect(self._finish_animation)
         self._animation = animation
         animation.start()
+
+    def _apply_skin(self) -> None:
+        """Dress a toolbar menu for the current skin (chosen at each opening: the skin can change)."""
+        from .. import skins
+
+        self._remove_skin()
+        if not self.section_titles or not skins.current().menu_sheet:
+            return
+        self._skinned = True
+        self.setStyleSheet(skins.current().menu_sheet)
+        self.setSeparatorsCollapsible(False)
+        actions = self.actions()
+        if actions:
+            self._title_action = self.insertSeparator(actions[0])
+        separators = [action for action in self.actions() if action.isSeparator()]
+        self._titles = dict(zip(separators, self.section_titles))
+
+    def _remove_skin(self) -> None:
+        if not self._skinned:
+            return
+        self._skinned = False
+        if self._title_action is not None and self._title_action in self.actions():
+            self.removeAction(self._title_action)
+        self._title_action = None
+        self._titles = {}
+        self.setSeparatorsCollapsible(True)
+        self.setStyleSheet("")
+
+    def section_title(self, action: QAction) -> str:
+        return self._titles.get(action, "")
 
     def _frosted_backdrop(self, top_left: QPoint) -> QPixmap | None:
         """Blurred picture of what is under the menu."""
@@ -414,6 +479,11 @@ class AnimatedMenu(QMenu):
             else:
                 painter.setClipRect(0, 0, width, visible)
                 painter.drawPixmap(0, -drift, self._snapshot)
+            return
+        if self._skinned:
+            from .. import skins
+
+            skins.current().paint_menu(self)
             return
         self._paint_backdrop()  # under the menu's own (translucent) background
         super().paintEvent(event)
@@ -531,7 +601,14 @@ class AnimatedMenu(QMenu):
         window = _top_level_window(anchor)
         if not is_submenu and window is not None and window.isVisible():
             bounds: QRect = window.frameGeometry().adjusted(MENU_EDGE, MENU_EDGE, -MENU_EDGE, -MENU_EDGE)
-            at_pointer = abs(y - pointer.y()) <= 4
+            side = None
+            if self._button is not None and self._button.isVisible():
+                side = self._side_of(self._button, height, bounds, 0, BUTTON_MENU_GAP)
+            elif self._select_box is not None and self._select_box.isVisible():
+                side = self._side_of(self._select_box, height, bounds, DROPDOWN_GAP, DROPDOWN_GAP)
+            if side is not None:
+                y, upward = side
+            at_pointer = centre is None and abs(y - pointer.y()) <= 4
             if at_pointer and y + height - 1 > bounds.bottom() and pointer.y() - height + 1 >= bounds.top():
                 y = pointer.y() - height
                 upward = True
@@ -544,6 +621,10 @@ class AnimatedMenu(QMenu):
             x = max(avail.left(), min(x, avail.right() - width + 1))
             y = max(avail.top(), min(y, avail.bottom() - height + 1))
 
+        # A menu tied to a button or select box already knows its side (decided above).
+        if self._button is not None or self._select_box is not None:
+            return QPoint(x, y), upward
+
         # Qt (or the clamps above) may already have moved the menu up, away from where it was asked.
         if y < natural.y() or opens_upward(y, height, pointer.y()):
             upward = True
@@ -553,6 +634,7 @@ class AnimatedMenu(QMenu):
         self._stop_animation()
         self._backdrop = None
         super().hideEvent(event)
+        self._remove_skin()
 
 
 def add_danger_action(
@@ -599,6 +681,7 @@ class PageTransition(QObject):
         self._animation: FrameAnimation | None = None
         self._old = QPixmap()
         self._new = QPixmap()
+        self._still = QRect()
         self._progress = 1.0
         self._target: int | None = None
 
@@ -617,6 +700,9 @@ class PageTransition(QObject):
             return
         target = stack.widget(index)
         current = stack.currentWidget()
+        # the header or a bottom bar may just have changed (a toolbar hidden): settle the layouts so the
+        # stack has its new size before the pages are grabbed
+        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
         size = stack.size()
         target.resize(size)
         layout = target.layout()
@@ -627,6 +713,8 @@ class PageTransition(QObject):
             prepare()  # a page that was never shown must be at its final layout before it is grabbed
         self._old = current.grab()
         self._new = target.grab()
+        still = getattr(target, "still_rect", None)
+        self._still = still() if callable(still) else QRect()
         self._target = index
 
         overlay = _TransitionOverlay(self, stack)
@@ -672,7 +760,17 @@ class PageTransition(QObject):
         u = (t - PAGE_FADE_OUT_SHARE) / (1.0 - PAGE_FADE_OUT_SHARE)
         if not self._new.isNull():
             painter.setOpacity(u)
-            painter.drawPixmap(0, round(self._slide * self._direction * (1.0 - u)), self._new)
+            offset = round(self._slide * self._direction * (1.0 - u))
+            if self._still.isEmpty():
+                painter.drawPixmap(0, offset, self._new)
+                return
+            ratio = self._new.devicePixelRatio()
+            painter.save()
+            painter.setClipRegion(QRegion(rect).subtracted(QRegion(self._still)))
+            painter.drawPixmap(0, offset, self._new)
+            painter.restore()
+            source = QRectF(self._still.x() * ratio, self._still.y() * ratio, self._still.width() * ratio, self._still.height() * ratio)
+            painter.drawPixmap(QRectF(self._still), self._new, source)
 
 
 class _TransitionOverlay(QWidget):

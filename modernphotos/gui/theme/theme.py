@@ -217,8 +217,8 @@ FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 
 
 def _load_bundled_fonts() -> None:
-    """Register the bundled Inter files so the font looks the same on every machine."""
-    for path in sorted(FONT_DIR.glob("*.otf")):
+    """Register the bundled font files so the font looks the same on every machine."""
+    for path in sorted([*FONT_DIR.glob("*.otf"), *FONT_DIR.glob("*.ttf")]):
         QFontDatabase.addApplicationFont(str(path))
 
 
@@ -454,8 +454,9 @@ def apply_theme(app: QApplication, theme_mode: str | None = None) -> None:
     global _active, _mode, _fonts_ready
     if theme_mode is not None:
         _mode = theme_mode if theme_mode in THEME_MODES else "dark"
-    _active = skins.apply_palette(accent.apply(resolve(_mode)))
-    app.setStyle("Fusion")
+    _active = skins.apply_palette(accent.apply(resolve(skins.current().fixed_theme or _mode)))
+    if not _fonts_ready:  # once: setting the style again re-polishes every widget
+        app.setStyle("Fusion")
     _apply_palette(app)
     if not _fonts_ready:
         _load_bundled_fonts()
