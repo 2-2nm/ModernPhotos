@@ -2020,6 +2020,11 @@ class SettingsPage(QWidget):
 
         The first grab flushes the pending resize / polish events of the hidden page; then the sections are laid out
         again until nothing moves, so the picture matches what the shown page settles into."""
+        if self._tabbed is not None:
+            self._tabbed.widget.setGeometry(self.rect())
+            self._tabbed.settle()
+            if self._tabbed.widget.layout() is not None:
+                self._tabbed.widget.layout().activate()
         self.grab(QRect(0, 0, 1, 1))
         last = None
         for _ in range(4):
@@ -2040,6 +2045,11 @@ class SettingsPage(QWidget):
         # lay the sections out right now, not on the next event-loop turn: otherwise the first frame is painted
         # with the initial 0 top margin and the content jumps down a few ms later
         self._layout_sections()
+        if self._tabbed is not None:
+            self._tabbed.widget.setGeometry(self.rect())
+            self._tabbed.settle()
+            if self._tabbed.widget.layout() is not None:
+                self._tabbed.widget.layout().activate()
         self.apply_skin()
 
     def apply_skin(self) -> None:

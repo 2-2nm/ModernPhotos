@@ -26,6 +26,7 @@ class ImageCanvas(QGraphicsView):
     step_requested = Signal(int)  # wheel asked for the next (+1) / previous (-1) photo
     zoom_changed = Signal(float)  # zoom in percent (100 = one image pixel per screen pixel)
     gesture_zoomed = Signal()  # the mouse wheel or a double-click just zoomed the photo (not buttons or keys)
+    full_needed = Signal()
     pressed = Signal()  # any mouse press on the photo (the window uses it to end name editing)
     caption_pressed = Signal()  # press on an empty part of the top row: the window should be dragged
     caption_double_clicked = Signal()  # double-click there: maximize / restore
@@ -48,6 +49,7 @@ class ImageCanvas(QGraphicsView):
         self._pan_origin = None
         self._movie: QMovie | None = None  # an animated GIF that is playing
         self._movie_buffer: QBuffer | None = None
+        self._proxy = False
         self._movie_width = 0  # width of the still it replaces, so the animation keeps the same scale
         self._scene = QGraphicsScene(self)
         self._item = CrispPixmapItem()  # shows a photo that is smaller than itself sharp (text stays readable)
@@ -79,16 +81,41 @@ class ImageCanvas(QGraphicsView):
     # // content 
     def _set_pixmap(self, pixmap: QPixmap, scale: float) -> None:
         self.stop_animation()
+        self._proxy = False
         self._angle = 0
         self._item.setRotation(0)
         self._item.setPixmap(pixmap)
         self._item.setScale(scale)
-        self._item.setTransformOriginPoint(self._item.boundingRect().center())
+        self._centre_item()
         self.fit()
 
-    def set_image(self, image: QImage) -> None:
-        self._set_pixmap(QPixmap.fromImage(image), 1.0)
+    def _centre_item(self) -> None:
+        centre = self._item.boundingRect().center()
+        self._item.setTransformOriginPoint(centre)
+        self._item.setPos(-centre)
+
+    def set_image(self, image: QImage, full_size: tuple[int, int] | None = None) -> None:
+        scale = full_size[0] / image.width() if full_size and image.width() else 1.0
+        self._set_pixmap(QPixmap.fromImage(image), scale)
         self._item.set_source(image)
+        self._proxy = scale > 1.0
+        self._check_detail()
+
+    def upgrade_image(self, image: QImage) -> None:
+        if not self.has_image() or image.isNull():
+            return
+        reduced = self._item.source()
+        self._proxy = False
+        self._item.setPixmap(QPixmap.fromImage(image))
+        self._item.set_source(image, reduced)
+        self._item.setScale(1.0)
+        self._centre_item()
+        self._sync_scene_rect()
+
+    def _check_detail(self) -> None:
+        if self._proxy and self.transform().m11() * self._item.scale() * self.devicePixelRatioF() > 1.05:
+            self._proxy = False
+            self.full_needed.emit()
 
     def show_preview(self, pixmap: QPixmap, width: int, height: int) -> None:
         """Low-resolution stand-in, scaled to the real photo's size so the fit does not jump."""
@@ -153,9 +180,11 @@ class ImageCanvas(QGraphicsView):
     def clear_image(self) -> None:
         self._drop_movie()
         self._stop_glide()
+        self._proxy = False
         self._angle = 0
         self._item.setRotation(0)
         self._item.setScale(1.0)
+        self._item.setPos(0, 0)
         self._item.setPixmap(QPixmap())
         self._scene.setSceneRect(0, 0, 1, 1)
         self.zoom_changed.emit(100.0)
@@ -168,6 +197,7 @@ class ImageCanvas(QGraphicsView):
         return self.transform().m11() * 100.0
 
     def _emit_zoom(self) -> None:
+        self._check_detail()
         self.zoom_changed.emit(self.zoom_percent())
 
     def set_insets(self, left: int, top: int, right: int, bottom: int) -> None:

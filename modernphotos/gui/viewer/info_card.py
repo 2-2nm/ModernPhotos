@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -24,17 +23,18 @@ from ...services.scanner import MediaItem
 from . import geometry as geo
 from .loader import ViewData
 from .overlays import IconButton
+from ..common.motion import SmoothScrollArea
 from ..theme import theme
 from .style import CARD, GLASS_BORDER, accent_pair, floating
 
 CARD_QSS = """
 QLabel#title { color: #ffffff; font-size: 17px; font-weight: 700; }
-QLabel#caption { color: rgba(255,255,255,150); font-size: 11px; font-weight: 500; }
-QLabel#value { color: #ffffff; font-size: 13px; font-weight: 600; }
-QLabel#path { color: #ffffff; font-size: 13px; }
-QLabel#section { color: rgba(255,255,255,150); font-size: 11px; font-weight: 600; }
-QLabel#key { color: rgba(255,255,255,150); font-size: 12px; }
-QLabel#data { color: #ffffff; font-size: 12px; }
+QLabel#caption { color: rgba(255,255,255,150); font-size: 12px; font-weight: 500; }
+QLabel#value { color: #ffffff; font-size: 15px; font-weight: 600; }
+QLabel#path { color: #ffffff; font-size: 14px; }
+QLabel#section { color: rgba(255,255,255,150); font-size: 13px; font-weight: 600; }
+QLabel#key { color: rgba(255,255,255,150); font-size: 14px; }
+QLabel#data { color: #ffffff; font-size: 14px; }
 QLabel#chip { background: rgba(255,255,255,20); border-radius: 9px; color: #ffffff;
               font-size: 13px; font-weight: 500; padding: 9px 4px; }
 QLineEdit#field { background: rgba(255,255,255,20); border: none; border-bottom: 2px solid #7fb2ff;
@@ -49,6 +49,10 @@ QScrollArea, QWidget#infoContent { background: transparent; border: none; }
 def _breakable_key(key: str) -> str:
     """EXIF names are CamelCase ("ShutterSpeedValue"): allow a line break between the words."""
     return re.sub(r"(?<=[a-z])(?=[A-Z])", "\u200b", key)
+
+
+def _breakable_value(value: str) -> str:
+    return re.sub(r"[^\s\u200b]{14}(?=[^\s\u200b])", "\\g<0>\u200b", geo.breakable(value))
 
 
 def _label(text: str, name: str, wrap: bool = False) -> QLabel:
@@ -144,8 +148,9 @@ class InfoCard(QWidget):
     rename_requested = Signal(str)  # new name without extension
     edit_finished = Signal()
 
-    WIDTH = 288
+    WIDTH = 340
     PAD = 18
+    KEY_WIDTH = 128
     HEADER = 14 + 30 + 10
 
     def __init__(self, parent: QWidget | None = None):
@@ -165,7 +170,7 @@ class InfoCard(QWidget):
         root.addLayout(header)
         root.addSpacing(10)
 
-        self._scroll = QScrollArea()
+        self._scroll = SmoothScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -267,6 +272,8 @@ class InfoCard(QWidget):
             entry = self._extra.takeAt(0)
             widget = entry.widget()
             if widget is not None:
+                widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
 
     def populate(self, item: MediaItem, data: ViewData | None) -> None:
@@ -301,23 +308,31 @@ class InfoCard(QWidget):
         holder = QWidget()
         layout = QVBoxLayout(holder)
         layout.setContentsMargins(0, 18, 0, 0)
-        layout.setSpacing(6)
+        layout.setSpacing(8)
         layout.addWidget(_label(title.upper(), "section"))
         for key, value in rows:
             line = QHBoxLayout()
-            line.setSpacing(10)
+            line.setSpacing(12)
             left = _label(_breakable_key(key), "key", wrap=True)
-            left.setFixedWidth(96)
-            right = _label(geo.breakable(value), "data", wrap=True)
+            left.setFixedWidth(self.KEY_WIDTH)
+            right = _label(_breakable_value(value), "data", wrap=True)
             line.addWidget(left, 0, Qt.AlignmentFlag.AlignTop)
             line.addWidget(right, 1)
             layout.addLayout(line)
         self._extra.addWidget(holder)
+        holder.show()
 
     def desired_height(self) -> int:
-        self._content.layout().activate()
-        self._content.adjustSize()
-        return self.HEADER + self._content.height() + self.PAD
+        layout = self._content.layout()
+        layout.activate()
+        width = self.WIDTH - 2 * self.PAD
+        if layout.hasHeightForWidth():
+            content_height = layout.totalHeightForWidth(width)
+        else:
+            content_height = layout.sizeHint().height()
+        if content_height <= 0:
+            content_height = self._content.sizeHint().height()
+        return self.HEADER + content_height + self.PAD
 
     # // painting
     def paintEvent(self, event) -> None:

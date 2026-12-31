@@ -185,7 +185,7 @@ def load_oriented_rgba(source) -> Image.Image:
         return oriented.convert("RGBA")
 
 
-def load_oriented_display(source) -> Image.Image:
+def load_oriented_display(source, max_side: int | None = None) -> Image.Image:
     """Decode a photo for on-screen use: EXIF-oriented, RGB (or RGBA only when it has transparency).
 
     Same pixels as `load_oriented_rgba`, but it makes no copy that is not needed: no transpose
@@ -193,6 +193,8 @@ def load_oriented_display(source) -> Image.Image:
     pixel instead of 4), and the pre-rotation pixels are freed as soon as the rotated ones exist.
     """
     with Image.open(source) as image:
+        if max_side and max(image.size) > max_side and image.mode in ("RGB", "RGBA", "L", "CMYK"):
+            image.thumbnail((max_side, max_side), Image.Resampling.BICUBIC, reducing_gap=1.0)
         image.load()
         if image.getexif().get(TAG_ORIENTATION) in _ORIENTATIONS:
             oriented = ImageOps.exif_transpose(image)

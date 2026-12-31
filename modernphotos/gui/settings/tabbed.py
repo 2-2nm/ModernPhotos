@@ -410,6 +410,8 @@ class TabbedSettings(QObject):
             if event.type() == QEvent.Type.Resize:
                 self.widget.setGeometry(self._page.rect())
                 self._layout()
+                if self.widget.layout() is not None:
+                    self.widget.layout().activate()
         elif event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
             self._schedule()
         return False

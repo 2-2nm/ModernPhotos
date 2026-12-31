@@ -2,6 +2,7 @@
 
 import io
 import os
+import traceback
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 
@@ -43,9 +44,14 @@ class ViewData:
     # The encoded file of an animated GIF. `image` then holds only the first frame (copy, print,
     # placeholder); the canvas plays the animation from these bytes.
     animation: bytes | None = None
+    full_size: tuple[int, int] | None = None
 
 
-def decode(item: MediaItem, with_location: bool) -> ViewData:
+def decode_full(item: MediaItem) -> QImage:
+    return qimage_from_display(load_oriented_display(io.BytesIO(read_image_bytes(item.path))))
+
+
+def decode(item: MediaItem, with_location: bool, max_side: int | None = None) -> ViewData:
     data = read_image_bytes(item.path)
     file_size = len(data)
     info = inspect_image(data)
@@ -60,7 +66,11 @@ def decode(item: MediaItem, with_location: bool) -> ViewData:
             animated = detect_format(data) is ImageFormat.GIF and bool(getattr(source, "is_animated", False))
     except Exception:
         pass
-    image = qimage_from_display(load_oriented_display(io.BytesIO(data)))
+    image = qimage_from_display(load_oriented_display(io.BytesIO(data), None if animated else max_side))
+    full_size = None
+    if max_side and not animated and max(info.width, info.height) > max(image.width(), image.height()):
+        long, short = max(info.width, info.height), min(info.width, info.height)
+        full_size = (long, short) if image.width() >= image.height() else (short, long)
     animation = data if animated else None
     del data  # a still photo does not need its file bytes once the pixels exist
     sections: list[tuple[str, list[tuple[str, str]]]] = []
@@ -89,12 +99,14 @@ def decode(item: MediaItem, with_location: bool) -> ViewData:
         taken_at=info.taken_at,
         sections=sections,
         animation=animation,
+        full_size=full_size,
     )
 
 
 class _Signals(QObject):
     loaded = Signal(str, object)
     failed = Signal(str, str)
+    full = Signal(str, object)
     finished = Signal(str, bool)  # key, whether the task actually ran
 
 
@@ -115,7 +127,7 @@ class _Task(QRunnable):
                 return
             ran = True
             try:
-                data = decode(self._item, self._with_location)
+                data = decode(self._item, self._with_location, self._loader.max_side)
             except Exception as error:
                 signals.failed.emit(key, str(error))
             else:
@@ -129,19 +141,43 @@ class _Task(QRunnable):
                 pass
 
 
+class _FullTask(QRunnable):
+    def __init__(self, loader: "ViewerLoader", item: MediaItem):
+        super().__init__()
+        self._loader = loader
+        self._item = item
+
+    def run(self) -> None:
+        key = str(self._item.path)
+        try:
+            image = None
+            if key in self._loader.wanted_keys():
+                try:
+                    image = decode_full(self._item)
+                except Exception:
+                    traceback.print_exc()
+            self._loader.signals.full.emit(key, image)
+        except RuntimeError:
+            pass
+
+
 class ViewerLoader(QObject):
     """`want([...])` names what is needed, current photo first; everything else is dropped.
     Results arrive through `loaded` / `failed`; finished ones are kept in a small LRU cache."""
 
     loaded = Signal(str, object)
     failed = Signal(str, str)
+    full_loaded = Signal(str, object)
 
-    def __init__(self, parent: QObject | None = None, with_location: bool = False):
+    def __init__(self, parent: QObject | None = None, with_location: bool = False, max_side: int | None = None):
         super().__init__(parent)
         self.signals = _Signals(self)
         self.signals.loaded.connect(self._on_loaded)
         self.signals.failed.connect(self.failed)
         self.signals.finished.connect(self._on_finished)
+        self.signals.full.connect(self._on_full)
+        self.max_side = max_side
+        self._full_pending: set[str] = set()
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(THREADS)
         self._cache: OrderedDict[str, ViewData] = OrderedDict()
@@ -175,6 +211,18 @@ class ViewerLoader(QObject):
         self._wanted = {str(item.path): item for item in items}
         for position, item in enumerate(items):
             self._start(item, priority=2 if position == 0 else 0)
+
+    def want_full(self, item: MediaItem) -> None:
+        key = str(item.path)
+        if self._closed or key in self._full_pending:
+            return
+        self._full_pending.add(key)
+        self._pool.start(_FullTask(self, item), 3)
+
+    def _on_full(self, key: str, image) -> None:
+        self._full_pending.discard(key)
+        if not self._closed and image is not None:
+            self.full_loaded.emit(key, image)
 
     def _start(self, item: MediaItem, priority: int) -> None:
         key = str(item.path)

@@ -702,7 +702,8 @@ class PageTransition(QObject):
         current = stack.currentWidget()
         # the header or a bottom bar may just have changed (a toolbar hidden): settle the layouts so the
         # stack has its new size before the pages are grabbed
-        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+        for _ in range(3):
+            QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
         size = stack.size()
         target.resize(size)
         layout = target.layout()

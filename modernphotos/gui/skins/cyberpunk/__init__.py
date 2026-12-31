@@ -6,7 +6,7 @@ from .artwork import paint_artwork
 from .backgrounds import DESIGNS, paint_background
 from .bottom_bar import BottomBar
 from .date_column import paint_date
-from .header import Header
+from .header import Header, SEARCH_COMPACT_WIDTH
 from .logo import paint_logo
 from .menu import MENU_SHEET, paint_menu
 from .palette import ACCENT_CHOICES, FAMILY, HEADER_CENTRE, colors, primary
@@ -40,6 +40,8 @@ class CyberpunkSkin(Skin):
     opacity_presets = (30, 65, 100)
     backgrounds = {key: label for key, (label, _paint) in DESIGNS.items()}
     steady_settings_nav = True
+    _header = None
+    _bar = None
 
     @property
     def fixed_accent(self) -> str:
@@ -94,7 +96,12 @@ class CyberpunkSkin(Skin):
         bar.title_pill.show()
 
     def search_bounds(self, bar) -> tuple[int, int]:
-        return bar.title_pill.geometry().right() + 24, bar._controls.geometry().left()
+        right = bar._controls.geometry().left()
+        left = bar.title_pill.geometry().right() + 24
+        needed = SEARCH_COMPACT_WIDTH + 2 * bar.SEARCH_GAP
+        if right - left < needed:
+            left = max(0, right - needed)
+        return left, right
 
     def search_span(self, left: int, right: int, centre: int, maximum: int) -> tuple[int, int]:
         width = min(maximum, right - left)
@@ -111,6 +118,8 @@ class CyberpunkSkin(Skin):
         self._shell = Shell(window)
 
     def decorate_header(self, window) -> None:
+        if self._header is None:
+            return
         self._header.refresh()
         self._bar.refresh()
 
@@ -118,4 +127,5 @@ class CyberpunkSkin(Skin):
         self._shell.remove()
         self._bar.remove()
         self._header.remove()
+        self._header = self._bar = None
         super().detach(window)

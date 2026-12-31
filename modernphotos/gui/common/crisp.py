@@ -19,6 +19,7 @@ from PySide6.QtGui import QImage, QPainter, QPixmap, QTransform
 from PySide6.QtWidgets import QGraphicsPixmapItem
 
 SETTLE_MS = 70  # the viewer waits this long after the last zoom / resize step before it builds a sharp copy
+MAX_COPY_PIXELS = 16_000_000
 MIN_SHRINK = 0.999  # at or above this scale the photo is not shrunk and Qt's own drawing is fine
 
 
@@ -67,6 +68,7 @@ class CrispPixmapItem(QGraphicsPixmapItem):
         super().__init__()
         self.enabled = True  # off while an animation plays: every frame would need a new copy
         self._source: QImage | None = None
+        self._reduced: QImage | None = None
         self._copy: QPixmap | None = None
         self._want: tuple[int, int, float] | None = None
         self._timer = QTimer()
@@ -76,14 +78,19 @@ class CrispPixmapItem(QGraphicsPixmapItem):
 
     def setPixmap(self, pixmap: QPixmap) -> None:  # noqa: N802 (Qt name)
         self._source = None
+        self._reduced = None
         self._copy = None
         self._want = None
         self._timer.stop()
         super().setPixmap(pixmap)
 
-    def set_source(self, image: QImage) -> None:
+    def source(self) -> QImage | None:
+        return self._source
+
+    def set_source(self, image: QImage, reduced: QImage | None = None) -> None:
         """The full-quality image behind the pixmap just set (so the pixmap need not be converted back)."""
         self._source = image
+        self._reduced = reduced
         self._copy = None
 
     def paint(self, painter: QPainter, option, widget=None) -> None:
@@ -97,6 +104,10 @@ class CrispPixmapItem(QGraphicsPixmapItem):
         ratio = painter.device().devicePixelRatioF()
         width = max(1, round(pixmap.width() * scale * ratio))
         height = max(1, round(pixmap.height() * scale * ratio))
+        if width * height > MAX_COPY_PIXELS:
+            self._timer.stop()
+            super().paint(painter, option, widget)
+            return
         copy = self._copy
         if copy is not None and copy.width() == width and copy.height() == height:
             origin = snapped(world.map(self.offset()), ratio)
@@ -116,5 +127,7 @@ class CrispPixmapItem(QGraphicsPixmapItem):
         if want is None or pixmap.isNull() or not self.enabled:
             return
         image = self._source if self._source is not None and not self._source.isNull() else pixmap.toImage()
+        if self._reduced is not None and self._reduced.width() >= want[0]:
+            image = self._reduced
         self._copy = shrunk(image, want[0], want[1], want[2])
         self.update()

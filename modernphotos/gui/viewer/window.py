@@ -25,7 +25,7 @@ from . import geometry as geo
 from .canvas import EDGE_ZONE, ZOOM_FACTOR, ImageCanvas
 from .filmstrip import Filmstrip
 from .info_card import InfoCard
-from .loader import ViewData, ViewerLoader
+from .loader import ViewData, ViewerLoader, decode_full
 from .resize_dialog import resize_image
 from .overlays import ActionsPill, ChromeFader, CounterPill, NavButton, TitlePill, ToolsPill, WindowControls, ZoomPill
 from .video import BAR_HEIGHT as VIDEO_BAR_HEIGHT
@@ -246,9 +246,13 @@ class ViewerWindow(QWidget):
             widget.raise_()
         self._info.raise_()
 
-        self._loader = ViewerLoader(self, with_location=bool(prefs().get("location_features")))
+        self._loader = ViewerLoader(
+            self, with_location=bool(prefs().get("location_features")), max_side=self._display_side()
+        )
         self._loader.loaded.connect(self._on_loaded)
         self._loader.failed.connect(self._on_failed)
+        self._loader.full_loaded.connect(self._on_full_loaded)
+        self._canvas.full_needed.connect(self._request_full)
 
         self._rot_timer = QTimer(self)
         self._rot_timer.setSingleShot(True)
@@ -1027,7 +1031,7 @@ class ViewerWindow(QWidget):
     def _display(self, item: MediaItem, data: ViewData) -> None:
         self._current = data
         self._message.hide()
-        self._canvas.set_image(data.image)
+        self._canvas.set_image(data.image, data.full_size)
         if data.animation is not None:
             self._canvas.play_animation(data.animation)
         self._title.set_texts(item.name, geo.subtitle(data.taken_at or item.sort_time, data.width, data.height))
@@ -1038,6 +1042,36 @@ class ViewerWindow(QWidget):
     def _on_loaded(self, key: str, data: ViewData) -> None:
         if self._items and key == str(self._items[self._row].path):
             self._display(self._items[self._row], data)
+
+    @staticmethod
+    def _display_side() -> int:
+        sides = [
+            round(max(screen.size().width(), screen.size().height()) * screen.devicePixelRatio())
+            for screen in QApplication.screens()
+        ]
+        return max([2560, *sides])
+
+    def _request_full(self) -> None:
+        item = self._current_item()
+        if item is not None and self._current is not None and self._current.full_size:
+            self._loader.want_full(item)
+
+    def _on_full_loaded(self, key: str, image) -> None:
+        item = self._current_item()
+        if item is not None and self._current is not None and key == str(item.path):
+            self._canvas.upgrade_image(image)
+
+    def _full_image(self):
+        if not self._current.full_size:
+            return self._current.image
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            return decode_full(self._current_item())
+        except Exception:
+            traceback.print_exc()
+            return self._current.image
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def _on_failed(self, key: str, reason: str) -> None:
         if not self._items or key != str(self._items[self._row].path):
@@ -1249,7 +1283,7 @@ class ViewerWindow(QWidget):
         mime = QMimeData()
         mime.setUrls([QUrl.fromLocalFile(str(item.path))])
         if self._current is not None:
-            mime.setImageData(self._current.image)
+            mime.setImageData(self._full_image())
         QApplication.clipboard().setMimeData(mime)
 
     def _copy_path(self) -> None:
@@ -1275,7 +1309,7 @@ class ViewerWindow(QWidget):
         item = self._current_item()
         if self._current is None or item is None or self._video_mode:
             return
-        image = self._current.image
+        image = self._full_image()
         if self._rot_item is not None and self._rot_item.path == item.path and self._rot_degrees % 360:
             # a turn that is only on screen so far (it is written to the file a moment later) is printed too
             image = image.transformed(QTransform().rotate(self._rot_degrees))
