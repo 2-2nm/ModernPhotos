@@ -40,6 +40,19 @@ class LegacySkin(Skin):
         base = 255 if palette.dark else 0
         return QColor(base, base, base, 24 if palette.dark else 16), QColor(base, base, base, 38 if palette.dark else 26)
 
+    def paint_splash_card(self, painter, card: QRectF, palette) -> None:
+        painter.setPen(QPen(QColor(palette.content_edge), 1.0))
+        painter.setBrush(QColor(palette.chrome))
+        area = card.adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.drawRoundedRect(area, self.CONTENT_RADIUS, self.CONTENT_RADIUS)
+        # the sheet below the title bar, as in the main window
+        painter.save()
+        sheet = QPainterPath()
+        sheet.addRoundedRect(area, self.CONTENT_RADIUS, self.CONTENT_RADIUS)
+        painter.setClipPath(sheet)
+        self.paint_content(painter, area.adjusted(0.0, 22.0, 0.0, 0.0).toRect(), palette, False)
+        painter.restore()
+
     def layer_color(self, palette):
         return QColor(58, 58, 58, 90) if palette.dark else QColor(255, 255, 255, 128)
 

@@ -1,11 +1,16 @@
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import (
+    QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient,
+)
 
-from .palette import BG, CYAN, LIME, PINK, RAISED
+from .shapes import chamfered
+from .palette import BG, CYAN, DIM, FAMILY, LIME, PINK, RAISED, TEXT, primary, secondary, tertiary
 from .wordmark import paint_wordmark
 
 WIDTH, HEIGHT = 446, 540
-NAV_BOTTOM = 420
+# The expanded panel: the archive counts beside a cat on a rooftop, drawn in a 314 x 170 box at the bottom
+SCENE_WIDTH, SCENE_HEIGHT = 314, 170
+MIN_CARD_HEIGHT = 496  # the sidebar (the card plus its margins) is at least 520 high: the footer exists
 TOWER = "#1c2040"
 BUILDINGS = ((0, 240, 112, 300), (50, 185, 36, 60), (138, 285, 100, 250), (154, 190, 52, 100),
              (250, 225, 60, 310), (346, 178, 52, 130), (346, 258, 88, 60))
@@ -78,20 +83,127 @@ def _wordmark(painter: QPainter, rect: QRectF, bottom: float) -> None:
     painter.restore()
 
 
-def paint_artwork(painter: QPainter, rect: QRectF, compact: bool) -> None:
-    scale = (rect.width() - 4) / WIDTH if not compact else 0.45
+def _text(painter: QPainter, x: float, baseline: float, text: str, size: int, color: str,
+          spacing: float = 0.0) -> None:
+    font = QFont(FAMILY)
+    font.setPixelSize(size)
+    font.setBold(True)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
+    painter.setFont(font)
+    painter.setPen(QColor(color))
+    painter.drawText(QPointF(x, baseline), text)
+
+
+def _counts(painter: QPainter, photos: int, videos: int) -> None:
+    """The big number is the photos; a view with only videos shows those there instead."""
+    rows = [(count, label) for count, label in ((photos, "PHOTOS"), (videos, "VIDEOS")) if count]
+    rows = rows or [(0, "PHOTOS")]
+    _text(painter, 18, -123, "ARCHIVE", 10, primary(), 2.5)
+    for (count, label), (baseline, size) in zip(rows, ((-88, 30), (-43, 18))):
+        _text(painter, 17, baseline, f"{count:,}", size, TEXT)
+        _text(painter, 19, baseline + (15 if size > 20 else 13), label, 9, DIM, 2.0)
+
+
+def _rooftop(painter: QPainter, right: float) -> None:
+    ledge = QPolygonF([QPointF(0, -17), QPointF(149, -17), QPointF(167, -43), QPointF(right, -43)])
+    roof = QPolygonF(ledge)
+    roof.append(QPointF(right, 0))
+    roof.append(QPointF(0, 0))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor("#151a30"))
+    painter.drawPolygon(roof)
+    painter.setPen(QPen(QColor(primary()), 2))
+    painter.drawPolyline(ledge)
+
+
+def _halo(painter: QPainter) -> None:
+    centre = QPointF(239, -105)
+    glow = QRadialGradient(centre, 76)
+    inner, outer = QColor(tertiary()), QColor(tertiary())
+    inner.setAlpha(80)
+    outer.setAlpha(0)
+    glow.setColorAt(0, inner)
+    glow.setColorAt(1, outer)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(glow)
+    painter.drawEllipse(centre, 76, 76)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    for color, radius, width, start, span in ((tertiary(), 52, 2.5, -21, 222), (secondary(), 61, 1.3, 60, 150)):
+        painter.setPen(QPen(QColor(color), width))
+        box = QRectF(centre.x() - radius, centre.y() - radius, radius * 2, radius * 2)
+        painter.drawArc(box, start * 16, span * 16)
+
+
+def _cat(painter: QPainter) -> None:
+    body = QPainterPath(QPointF(215, -43))
+    body.cubicTo(209, -64, 214, -80, 228.5, -91.5)
+    body.lineTo(225.5, -117)
+    body.lineTo(237.5, -106.5)
+    body.quadTo(245, -109, 253, -106.5)
+    body.lineTo(264.5, -118.5)
+    body.lineTo(262, -91.5)
+    body.cubicTo(265, -86, 263, -80, 255.5, -74)
+    body.cubicTo(264, -68, 268, -55, 263, -43)
+    body.closeSubpath()
+    painter.setPen(QPen(QColor(tertiary()), 1.2))
+    painter.setBrush(QColor(BG))
+    painter.drawPath(body)
+
+    tail = QPainterPath(QPointF(262, -47))
+    tail.cubicTo(280, -44, 289, -34, 286, -26)
+    tail.cubicTo(283, -16, 268, -18, 269, -9)
+    tail.cubicTo(270, -4, 278, -5, 281, -8)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    for color, width in ((tertiary(), 8.0), (BG, 6.0)):  # an outlined tail that hangs over the edge
+        painter.setPen(QPen(QColor(color), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawPath(tail)
+
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(primary()))
+    for x in (238.0, 253.5):
+        painter.drawPolygon(QPolygonF([QPointF(x - 4, -95), QPointF(x, -98), QPointF(x + 4, -95), QPointF(x, -92)]))
+    painter.fillRect(QRectF(231, -80, 26, 2.5), QColor(secondary()))
+    painter.fillRect(QRectF(241.5, -77.5, 5, 6), QColor(primary()))
+
+
+def _scene(painter: QPainter, rect: QRectF, counts: tuple[int, int]) -> None:
+    scale = min(1.0, rect.width() / SCENE_WIDTH)
+    painter.save()
+    painter.setClipPath(chamfered(rect.adjusted(2, 2, -2, -2), 12), Qt.ClipOperation.IntersectClip)
+
+    fade_top = rect.bottom() - (SCENE_HEIGHT + 60) * scale
+    fade = QLinearGradient(0, fade_top, 0, rect.bottom() - SCENE_HEIGHT * scale * 0.8)
+    clear, dark = QColor(BG), QColor(BG)
+    clear.setAlpha(0)
+    dark.setAlpha(225)  # keeps the counts readable over any sidebar picture
+    fade.setColorAt(0, clear)
+    fade.setColorAt(1, dark)
+    painter.fillRect(QRectF(rect.left(), fade_top, rect.width(), rect.bottom() - fade_top), fade)
+
+    # counts stay at the left edge, the cat at the right one; a wider panel only lengthens the rooftop
+    width = rect.width() / scale
+    painter.translate(rect.left(), rect.bottom() - 2)
+    painter.scale(scale, scale)
+    _counts(painter, *counts)
+    _rooftop(painter, width)
+    painter.translate(width - SCENE_WIDTH, 0)
+    _halo(painter)
+    _cat(painter)
+    painter.restore()
+
+
+def paint_artwork(painter: QPainter, rect: QRectF, compact: bool, counts: tuple[int, int] = (0, 0)) -> None:
+    if not compact:
+        if rect.height() >= MIN_CARD_HEIGHT:
+            _scene(painter, rect, counts)
+        return
+    scale = 0.45
     top = rect.bottom() - 2 - HEIGHT * scale
-    if compact:
-        if rect.height() > 620:
-            _wordmark(painter, rect, top - 8)
-    elif top < NAV_BOTTOM:
-        scale = (rect.bottom() - 2 - NAV_BOTTOM) / HEIGHT
-        if scale < 0.2:
-            return
-        top = NAV_BOTTOM
+    if rect.height() > 620:
+        _wordmark(painter, rect, top - 8)
     painter.save()
     painter.setClipRect(rect.adjusted(2, 2, -2, -2))
-    painter.translate(rect.left() + 2 - 110 if compact else rect.center().x() - WIDTH * scale / 2, top)
+    painter.translate(rect.left() + 2 - 110, top)
     painter.scale(scale, scale)
     _sun(painter)
     _city(painter)

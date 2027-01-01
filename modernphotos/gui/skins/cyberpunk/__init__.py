@@ -1,5 +1,5 @@
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QPainterPath, QPen
 
 from ..base import Metrics, Skin
 from .artwork import paint_artwork
@@ -9,7 +9,7 @@ from .date_column import paint_date
 from .header import Header, SEARCH_COMPACT_WIDTH
 from .logo import paint_logo
 from .menu import MENU_SHEET, paint_menu
-from .palette import ACCENT_CHOICES, FAMILY, HEADER_CENTRE, colors, primary
+from .palette import ACCENT_CHOICES, FAMILY, HEADER_CENTRE, colors, primary, secondary
 from .shapes import chamfered
 from .shell import Shell
 from .style import style
@@ -28,6 +28,7 @@ class CyberpunkSkin(Skin):
     caption_radius = 0
     hover_icon_color = colors()["on_accent"]
     nav_row_height = 40
+    sidebar_footer = 170  # room for the cat and the counts, so the folder tree never scrolls over them
     show_nav_counts = False
     badge_inset = 0
     compact_inner_width = 64
@@ -42,6 +43,7 @@ class CyberpunkSkin(Skin):
     steady_settings_nav = True
     _header = None
     _bar = None
+    _archive = (0, 0)  # photos and videos in the shown view, search included
 
     @property
     def fixed_accent(self) -> str:
@@ -80,10 +82,37 @@ class CyberpunkSkin(Skin):
         return "Favs" if text == "Favourites" else text
 
     def paint_sidebar_card(self, painter, rect, palette, compact: bool = False) -> None:
-        paint_artwork(painter, rect, compact)
+        paint_artwork(painter, rect, compact, self._archive)
         painter.setPen(QPen(QColor("#2a2e42"), 2))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(chamfered(rect.adjusted(1, 1, -1, -1), 12))
+
+    def paint_splash_card(self, painter, card: QRectF, palette) -> None:
+        area = card.adjusted(1.0, 1.0, -1.0, -1.0)
+        painter.fillPath(chamfered(area, 22.0), QColor(palette.chrome))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(palette.accent), 1.5))
+        painter.drawPath(chamfered(area, 22.0))
+        # corner ticks and a two-tone rule, the skin's usual trim
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(palette.accent))
+        painter.drawRect(QRectF(area.left() + 28.0, area.bottom() - 16.0, 46.0, 3.0))
+        painter.setBrush(QColor(secondary()))
+        painter.drawRect(QRectF(area.left() + 80.0, area.bottom() - 16.0, 14.0, 3.0))
+        painter.drawRect(QRectF(area.right() - 40.0, area.top() + 14.0, 24.0, 3.0))
+
+    def paint_splash_logo(self, painter, target: QRectF) -> None:
+        paint_logo(painter, target)
+
+    def paint_splash_title(self, painter, area: QRectF, title: str, palette) -> None:
+        font = painter.font()
+        font.setPixelSize(22)
+        font.setBold(True)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3.0)
+        painter.setFont(font)
+        for offset, color in ((2.0, secondary()), (0.0, palette.accent)):  # two-tone, like the trim
+            painter.setPen(QColor(color))
+            painter.drawText(area.translated(offset, offset), Qt.AlignmentFlag.AlignCenter, title.upper())
 
     def paint_sidebar_logo(self, painter, target) -> None:
         paint_logo(painter, target)
@@ -122,6 +151,14 @@ class CyberpunkSkin(Skin):
             return
         self._header.refresh()
         self._bar.refresh()
+        self._refresh_archive(window)
+
+    def _refresh_archive(self, window) -> None:
+        videos = window._model.video_count()
+        archive = (window._model.rowCount() - videos, videos)
+        if archive != self._archive:
+            self._archive = archive
+            window._sidebar.card.update()
 
     def detach(self, window) -> None:
         self._shell.remove()

@@ -19,6 +19,8 @@ from .preview import LivePreview
 from .segmented import Segmented
 
 PREVIEW_BELOW = 900  # px of page width under which the preview is left out
+READING_WIDTH = 760  # px: widest rows on a tab without the preview, so lines stay short enough to read
+READING_FONT = "Inter"  # for running text; titles, tabs and buttons keep the skin's own font
 FADE_DURATION = 220  # ms: the new tab fades in
 DESCRIPTION_MIN = 300  # px the description keeps beside long button labels
 CODE_WIDTH = 42  # with the row spacing this lines the titles up with the indented detail rows
@@ -41,8 +43,8 @@ QFrame#SettingCard, QFrame#SettingCard:hover {{ background: transparent; border:
     border-bottom: 1px solid #2a2e42; border-radius: 0; }}
 QLabel#RowCode {{ color: {second}; font-size: 15px; font-weight: 700; }}
 QLabel#CardTitle {{ font-size: 13.5pt; font-weight: 700; }}
-QLabel#CardDesc {{ font-size: 11.5pt; }}
-QLabel#CardState, QLabel#CardValue {{ font-size: 12pt; }}
+QLabel#CardDesc {{ font-family: "{READING_FONT}"; font-size: 11pt; font-weight: 400; }}
+QLabel#CardState, QLabel#CardValue {{ font-family: "{READING_FONT}"; font-size: 11pt; font-weight: 400; }}
 QLabel#SectionTitle {{ color: {second}; font-size: 11.5pt; font-weight: 700; }}
 QLabel#VersionLine {{ color: {DIM}; font-size: 13px; }}
 QPushButton {{ background: {RAISED}; color: {TEXT}; border: none; border-radius: 0; padding: 0 18px;
@@ -385,12 +387,14 @@ class TabbedSettings(QObject):
     def _layout(self) -> None:
         self._pending = False
         width = self.widget.width()
-        self.preview.setVisible(width >= PREVIEW_BELOW and self._current == "personalization")
+        personal = self._current == "personalization"
+        self.preview.setVisible(width >= PREVIEW_BELOW and personal)
+        cap = self._column_cap if personal else min(self._column_cap, READING_WIDTH)
         self.tabs.fit(max(200, width - 48))
         rows = width - 48 - (self.preview.width() + 28 if not self.preview.isHidden() else 0)
-        card_width = min(rows - 24, self._column_cap)  # 24: the margins beside the column and the scroll bar
+        card_width = min(rows - 24, cap)  # 24: the margins beside the column and the scroll bar
         # no wider than the rows, so no empty space is left between them and the preview
-        self._scroll.setMaximumWidth(min(16777215, self._column_cap + 24))
+        self._scroll.setMaximumWidth(min(16777215, cap + 24))
         text_and_buttons = card_width - CODE_WIDTH - 32
         for group, parent, _layout in self._groups:
             group.fit(max(180, text_and_buttons - DESCRIPTION_MIN))

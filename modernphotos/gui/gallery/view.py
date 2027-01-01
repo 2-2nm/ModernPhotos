@@ -75,6 +75,8 @@ SCROLL_IDLE_SECONDS = 0.25
 TRANSITION_SNAPSHOT_TTL = 0.5
 TILE_BUILD_BUDGET_SECONDS = 0.004
 WANTED_REACH = 10
+LAYOUT_CACHE_SIZE = 3  # window widths remembered: maximized, windowed and one more
+MAX_READ_AHEAD = 400  # thumbnails; well inside the model's pixmap cache
 SMOOTH_TAU_SECONDS = 0.07
 TILE_CACHE_BYTE_LIMIT = 160 * 1024 * 1024
 SCROLL_STEP = 48
@@ -241,6 +243,11 @@ class GalleryView(QAbstractScrollArea):
         self._tip_timer.setInterval(TIP_DELAY_MS)
         self._tip_timer.timeout.connect(self._show_tip)
         self._rows: list[_Row] = []
+        # Per-photo values that only change with the model, kept so a window resize need not redo them.
+        self._aspects: list[float] | None = None
+        self._groups: tuple[date, list[tuple[int, int, str]]] | None = None
+        self._build_spent = 0.0  # seconds spent building tiles in the current paint
+        self._layouts: OrderedDict[tuple, tuple] = OrderedDict()  # finished layouts by width and style
         self._row_tops: list[int] = []
         self._row_of: list[int] = []
         self._rects: list[QRect] = []
@@ -435,6 +442,17 @@ class GalleryView(QAbstractScrollArea):
         self.viewport().update()
         self.selection_changed.emit()
 
+    def first_screen_ready(self) -> bool:
+        """True once every thumbnail now on screen has loaded (or cannot be loaded)."""
+        if self._model is None or not self._rows:
+            return True
+        first, last = self._rows_span(self.verticalScrollBar().value())
+        return all(
+            self._model.has_settled(self._model.item_at(index))
+            for row in self._rows[first : last + 1]
+            for index, _x, _width in row.tiles
+        )
+
     # layout
 
     def begin_transition(self) -> None:
@@ -477,6 +495,8 @@ class GalleryView(QAbstractScrollArea):
         painter.setOpacity(1.0)
 
     def _schedule_relayout(self) -> None:
+        self._aspects = None  # a photo's real shape was just learned
+        self._layouts.clear()
         self._relayout_timer.start()
 
     def _deferred_relayout(self) -> None:
@@ -756,6 +776,9 @@ class GalleryView(QAbstractScrollArea):
         self._tile_bytes = 0
         self._year_text.clear()
         self._wanted_span = None
+        self._aspects = None
+        self._groups = None
+        self._layouts.clear()
         self._stop_all_gifs()
         self._relayout(keep_scroll=keep_scroll)
         if keep_scroll:
@@ -779,59 +802,96 @@ class GalleryView(QAbstractScrollArea):
             self._flip_timer.stop()
         bar = self.verticalScrollBar()
         ratio = bar.value() / self._content_height if keep_scroll and self._content_height else 0.0
+        self._rail = None
+        self._rail_key = None
+        self._wanted_span = None
+        laid_out = view_width if view_width is not None else self.viewport().width()
+        self._layout_view_width = laid_out
+        # Going between maximized and windowed returns to a width already laid out: reuse it.
+        key = (
+            laid_out,
+            self._row_height,
+            self._square,
+            skins.current().id,
+            self._range_active(),
+            datetime.now().date(),
+        )
+        cached = self._layouts.get(key)
+        if cached is None:
+            self._build_layout(laid_out)
+            self._layouts[key] = (
+                self._rows, self._row_tops, self._row_of, self._rects, self._headers,
+                self._header_tops, self._header_ranges, self._rail_source, self._content_height,
+            )
+            while len(self._layouts) > LAYOUT_CACHE_SIZE:
+                self._layouts.popitem(last=False)
+        else:
+            self._layouts.move_to_end(key)
+            (
+                self._rows, self._row_tops, self._row_of, self._rects, self._headers,
+                self._header_tops, self._header_ranges, self._rail_source, self._content_height,
+            ) = cached
+        viewport_height = self.viewport().height()
+        bar.setRange(0, max(0, self._content_height - viewport_height))
+        bar.setPageStep(viewport_height)
+        bar.setValue(round(ratio * self._content_height) if keep_scroll else 0)
+        self._stop_all_gifs()  # tile sizes and positions changed: restart them for the new layout
+        self._gif_timer.start()
+        self.viewport().update()
+
+    def _build_layout(self, laid_out: int) -> None:
+        """Place every photo for a view `laid_out` px wide."""
         self._rows = []
         self._headers = []
         self._header_tops = []
         self._header_ranges = []
         self._rail_source = []
-        self._rail = None
-        self._rail_key = None
-        self._wanted_span = None
         count = self._model.rowCount() if self._model else 0
         self._rects = [QRect() for _ in range(count)]
         self._row_of = [0] * count
-        laid_out = view_width if view_width is not None else self.viewport().width()
-        self._layout_view_width = laid_out
         width = max(1, laid_out - skins.metrics().grid_margin_left - MARGIN_RIGHT)
-        y = skins.metrics().grid_top_padding
+        # Read once: each lookup goes through the saved settings, far too slow to repeat per photo.
+        skin = skins.current()
+        metrics = skins.metrics()
+        margin, gap = metrics.grid_margin_left, metrics.tile_gap
+        header_height = 0 if skin.date_column else HEADER_HEIGHT
+        y = metrics.grid_top_padding
         if self._model is not None and count:
-            aspects = [self._model.aspect_for(self._model.item_at(row)) for row in range(count)]
+            if self._aspects is None or len(self._aspects) != count:
+                self._aspects = [self._model.aspect_for(self._model.item_at(row)) for row in range(count)]
+            aspects = self._aspects
             if self._range_active():
                 groups = [(0, count, "")]
                 y += HEADER_HEIGHT
             else:
-                groups = self._day_groups(count)
+                today = datetime.now().date()  # "Today" and "Yesterday" move at midnight
+                if self._groups is None or self._groups[0] != today:
+                    self._groups = (today, self._day_groups(count))
+                groups = self._groups[1]
             for start, end, label in groups:
                 if label:
                     self._headers.append((y, label, end - start))
                     self._header_tops.append(y)
                     self._header_ranges.append((start, end))
-                    y += 0 if skins.current().date_column else HEADER_HEIGHT
+                    y += header_height
                 if self._square:
-                    packed = square_rows(end - start, width, self._row_height, skins.metrics().tile_gap)
+                    packed = square_rows(end - start, width, self._row_height, gap)
                 else:
-                    packed = justify_rows(aspects[start:end], width, self._row_height, skins.metrics().tile_gap)
+                    packed = justify_rows(aspects[start:end], width, self._row_height, gap)
                 for height, tiles in packed:
                     placed = []
                     for index, left, tile_width in tiles:
                         row = start + index
-                        x = skins.metrics().grid_margin_left + left
+                        x = margin + left
                         self._rects[row] = QRect(x, y, tile_width, height)
                         self._row_of[row] = len(self._rows)
                         placed.append((row, x, tile_width))
                     self._rows.append(_Row(y, height, placed))
-                    y += height + skins.metrics().tile_gap
+                    y += height + gap
                 y += GROUP_SPACING
         self._row_tops = [row.y for row in self._rows]
         self._content_height = y + BOTTOM_PADDING
-        viewport_height = self.viewport().height()
-        bar.setRange(0, max(0, self._content_height - viewport_height))
-        bar.setPageStep(viewport_height)
-        bar.setValue(round(ratio * self._content_height) if keep_scroll else 0)
         self._rebuild_rail_source()
-        self._stop_all_gifs()  # tile sizes and positions changed: restart them for the new layout
-        self._gif_timer.start()
-        self.viewport().update()
 
     def _range_active(self) -> bool:
         if skins.current().date_column:  # the date column replaces this header
@@ -1105,7 +1165,22 @@ class GalleryView(QAbstractScrollArea):
             tiles = self._rows[position].tiles
             return tiles[end][0] if tiles else 0
 
-        self._model.set_wanted_rows(edge(first, 0), edge(last, -1), edge(dest_first, 0), edge(dest_last, -1))
+        # Also read ahead what a maximized window would show, so maximizing finds it loaded.
+        # The loader takes these after the visible photos.
+        ahead = min(self._model.rowCount() - 1, edge(vis_first, 0) + self._screen_capacity())
+        self._model.set_wanted_rows(
+            edge(first, 0), max(edge(last, -1), ahead), edge(dest_first, 0), edge(dest_last, -1)
+        )
+
+    def _screen_capacity(self) -> int:
+        """Roughly how many tiles fill the whole screen at the current thumbnail size."""
+        screen = self.screen()
+        if screen is None:
+            return 0
+        area = screen.availableGeometry()
+        shape = 1.0 if self._square else 1.4
+        tiles = area.width() * area.height() / (self._row_height * self._row_height * shape)
+        return min(MAX_READ_AHEAD, int(tiles))
 
     def _paint_sticky_header(self, painter: QPainter) -> None:
         if skins.current().date_column:
@@ -1293,7 +1368,7 @@ class GalleryView(QAbstractScrollArea):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         started = profiling.tick()
         profiling.once("first gallery paint with photos")
-        self._build_deadline = time.perf_counter() + TILE_BUILD_BUDGET_SECONDS
+        self._build_spent = 0.0
         self._starved: list[QRect] = []
         top = event.rect().top() + offset
         bottom = event.rect().bottom() + offset
@@ -1341,9 +1416,10 @@ class GalleryView(QAbstractScrollArea):
             if source_key == source.cacheKey() and cached_size == size and cached_ratio == ratio:
                 self._tiles.move_to_end(key)
                 return tile, True
-        if time.perf_counter() > self._build_deadline:
+        if self._build_spent > TILE_BUILD_BUDGET_SECONDS:
             # Out of frame budget: reuse the previous size (scaled) rather than a grey hole.
             return (cached[3] if cached is not None else None), False
+        build_started = time.perf_counter()
         pixel_width = max(1, int(ceil(size.width() * ratio)))
         pixel_height = max(1, int(ceil(size.height() * ratio)))
         tile = QPixmap(pixel_width, pixel_height)
@@ -1366,6 +1442,7 @@ class GalleryView(QAbstractScrollArea):
         while self._tile_bytes > TILE_CACHE_BYTE_LIMIT and len(self._tiles) > 64:
             _evicted_key, evicted = self._tiles.popitem(last=False)
             self._tile_bytes -= evicted[3].width() * evicted[3].height() * 4
+        self._build_spent += time.perf_counter() - build_started
         return tile, True
 
     def _paint_empty(self, painter: QPainter) -> None:

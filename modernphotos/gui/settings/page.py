@@ -1706,8 +1706,8 @@ class SettingsPage(QWidget):
         self.convert_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.convert_button.clicked.connect(self.convert_requested)
         self._card(
-            "photo", "Convert images",
-            "Change the format of the images in a folder: JPG, PNG, WEBP, HEIC and more", self.convert_button,
+            "photo", "Batch convert",
+            "Change the format of every image in a folder: JPG, PNG, WEBP, HEIC and more", self.convert_button,
         )
 
         self._npi_reverting = False

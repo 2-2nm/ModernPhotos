@@ -1,5 +1,5 @@
 from PySide6.QtCore import QRectF
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QFrame, QLabel, QStyle, QStyleOptionSlider
 
 from ..base import Metrics, Skin
@@ -20,6 +20,7 @@ from .art import (
     paint_snow,
     paint_snow_dots,
     paint_snow_switch,
+    paint_snowflake,
 )
 from .style import stylesheet
 
@@ -118,6 +119,20 @@ class WinterSkin(Skin):
 
     def stylesheet(self, palette) -> str:
         return stylesheet(palette)
+
+    def paint_splash_card(self, painter, card: QRectF, palette) -> None:
+        super().paint_splash_card(painter, card, palette)
+        painter.save()
+        inside = QPainterPath()
+        inside.addRoundedRect(card.adjusted(1.0, 1.0, -1.0, -1.0), 13.0, 13.0)
+        painter.setClipPath(inside)
+        paint_snow_dots(painter, card, palette.dark, seed=11, spacing=4200)
+        paint_bottom_snowdrift(painter, card, palette.dark)
+        painter.restore()
+        flake = QColor("#cfe3f7" if palette.dark else "#7fa6cb")
+        paint_snowflake(painter, card.left() + 44.0, card.top() + 58.0, 11.0, flake)
+        paint_snowflake(painter, card.right() - 50.0, card.top() + 90.0, 8.0, flake)
+        paint_card_cap(painter, "card1", card, palette.dark)
 
     def category_fills(self, palette):
         hover = QColor(palette.sidebar_hover)

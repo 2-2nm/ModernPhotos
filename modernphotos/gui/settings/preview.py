@@ -3,15 +3,17 @@
 The window background is a picture of the real one; the sidebar, the photos and the dock are stand-ins.
 """
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPixmap
+from PySide6.QtCore import QEvent, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
 from ..backdrop import backdrop
 from ..sidebar.background import background_pixmap, crop_region, parse_crop
-from ..skins.cyberpunk.palette import BG, CYAN, DIM, FAMILY, LIME, PANEL, PINK, TEXT, primary, secondary, tertiary
+from ..skins.cyberpunk.artwork import paint_artwork
+from ..skins.cyberpunk.palette import BG, DIM, FAMILY, PANEL, TEXT, primary, secondary, tertiary
 from ..skins.cyberpunk.shapes import chamfered
 from ..skins.cyberpunk.wordmark import HEIGHT as MARK_HEIGHT, WIDTH as MARK_WIDTH, paint_wordmark
+from .. import skins
 from ..theme import theme
 from ..theme.preferences import prefs
 
@@ -19,12 +21,16 @@ WIDTH = 320
 PAD = 18
 VIOLET, GREEN = "#7a55ff", "#8bc34a"
 REFRESH_DELAY = 120  # ms: a dragged slider repaints the preview once it rests, not on every step
+# The sidebar art is the real one, painted on a card of real size and shrunk: width and share of the mock
+CARD_WIDTH, SIDE_SHARE = 316, 0.24
+RAIL_WIDTH, RAIL_HEIGHT = 64, 760  # the collapsed card; tall enough to carry the wordmark
 
 
 class LivePreview(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._background: QPixmap | None = None
+        self._sidebar: QWidget | None = None
         self.setFixedWidth(WIDTH)
         self.setMinimumHeight(470)
         self._timer = QTimer(self)
@@ -48,7 +54,16 @@ class LivePreview(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        sidebar = getattr(self.window(), "_sidebar", None)
+        if sidebar is not None and sidebar is not self._sidebar:
+            self._sidebar = sidebar
+            sidebar.installEventFilter(self)  # collapsing or expanding it changes the mock
         self.schedule()
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self._sidebar and event.type() == QEvent.Type.Resize:
+            self.update()
+        return super().eventFilter(watched, event)
 
     def _font(self, size: int, bold: bool = False, spacing: float = 0) -> QFont:
         font = QFont(FAMILY)
@@ -98,8 +113,11 @@ class LivePreview(QWidget):
         if self._background is not None:
             painter.drawPixmap(mock, self._background, QRectF(self._background.rect()))
 
-        side = QRectF(mock.left() + 6, mock.top() + 6, mock.width() * 0.19, mock.height() - 12)
-        self._paint_sidebar(painter, side)
+        compact = bool(getattr(self._sidebar, "_compact", False))
+        tall = mock.height() - 12
+        breadth = tall * RAIL_WIDTH / RAIL_HEIGHT if compact else mock.width() * SIDE_SHARE
+        side = QRectF(mock.left() + 6, mock.top() + 6, breadth, tall)
+        self._paint_sidebar(painter, side, compact)
 
         left = side.right() + 10
         width = mock.right() - 8 - left
@@ -136,8 +154,8 @@ class LivePreview(QWidget):
         painter.setPen(QPen(QColor("#2a2e42"), 1))
         painter.drawRect(mock)
 
-    def _paint_sidebar(self, painter: QPainter, side: QRectF) -> None:
-        """Drawn, not grabbed: the real rail is tall and narrow (more so collapsed) and would be squashed."""
+    def _paint_sidebar(self, painter: QPainter, side: QRectF, compact: bool) -> None:
+        """Drawn, not grabbed: the real sidebar does not have the proportions of the mock."""
         painter.save()
         painter.setClipRect(side)
         painter.fillRect(side, QColor(PANEL))
@@ -152,23 +170,17 @@ class LivePreview(QWidget):
                 veil.setAlphaF(store.get("sidebar_bg_dim") / 100)
                 painter.fillRect(side, veil)
 
-        left, width = side.left() + 8, side.width() - 16
-        painter.fillRect(QRectF(left, side.top() + 8, 10, 12), QColor(primary()))
+        inset = 3 if compact else 8
+        left, width = side.left() + inset, side.width() - 2 * inset
+        painter.fillRect(QRectF(left, side.top() + 8, min(10.0, width), 12), QColor(primary()))
         painter.fillRect(QRectF(left, side.top() + 30, width, 4), QColor(primary()))
         for index in range(1, 7):
             painter.fillRect(QRectF(left, side.top() + 30 + index * 10, width, 4), QColor("#3a3f58"))
 
-        art = QRectF(side.left(), side.bottom() - side.height() * 0.28, side.width(), side.height() * 0.28)
-        sun = QLinearGradient(0, art.top(), 0, art.bottom())
-        sun.setColorAt(0, QColor(LIME))
-        sun.setColorAt(1, QColor(PINK))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(sun)
-        radius = art.width() * 0.3
-        painter.drawEllipse(QPointF(art.center().x(), art.top() + radius + 2), radius, radius)
-        for x, height, window in ((0.0, 0.5, CYAN), (0.34, 0.34, PINK), (0.68, 0.58, LIME)):
-            tower = QRectF(art.left() + x * art.width(), art.bottom() - height * art.height(),
-                           art.width() * 0.32, height * art.height())
-            painter.fillRect(tower, QColor("#1c2040"))
-            painter.fillRect(QRectF(tower.left() + 4, tower.top() + 4, 3, 5), QColor(window))
+        card_width = RAIL_WIDTH if compact else CARD_WIDTH
+        scale = side.width() / card_width
+        painter.translate(side.topLeft())
+        painter.scale(scale, scale)
+        counts = getattr(skins.current(), "_archive", (0, 0))
+        paint_artwork(painter, QRectF(0, 0, card_width, side.height() / scale), compact, counts)
         painter.restore()

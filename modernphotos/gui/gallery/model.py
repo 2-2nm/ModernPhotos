@@ -241,6 +241,11 @@ class GalleryModel(QAbstractListModel):
             ratio = self._learned.get(str(item.path), FALLBACK_ASPECT)
         return max(MIN_ASPECT, min(MAX_ASPECT, ratio))
 
+    def has_settled(self, item: MediaItem) -> bool:
+        """Its thumbnail is loaded, or is known to be unreadable."""
+        key = str(item.path)
+        return key in self._pixmaps or key in self._failed
+
     def pixmap_for(self, item: MediaItem) -> QPixmap | None:
         key = str(item.path)
         pixmap = self._pixmaps.get(key)

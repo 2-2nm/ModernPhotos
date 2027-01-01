@@ -1,6 +1,9 @@
 from dataclasses import dataclass
 
-from PySide6.QtGui import QColor, QPainterPath
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+
+from ..common.branding import logo_pixmap
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,26 @@ class Skin:
 
     def paint_sidebar_card(self, painter, rect, palette, compact: bool = False) -> None:
         pass
+
+    # // start-up splash: one layout for all skins (see gui/splash.py), each paints it its own way
+
+    def paint_splash_card(self, painter, card: QRectF, palette) -> None:
+        painter.setPen(QPen(QColor(palette.float_edge), 1.0))
+        painter.setBrush(QColor(palette.chrome))
+        painter.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), 14.0, 14.0)
+
+    def paint_splash_logo(self, painter, target: QRectF) -> None:
+        ratio = painter.device().devicePixelRatioF()
+        picture = logo_pixmap(round(target.width() * ratio), self.logo_file)
+        painter.drawPixmap(target, picture, QRectF(picture.rect()))
+
+    def paint_splash_title(self, painter, area: QRectF, title: str, palette) -> None:
+        font = painter.font()
+        font.setPixelSize(20)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor(palette.text))
+        painter.drawText(area, Qt.AlignmentFlag.AlignCenter, title)
 
     def paint_sidebar_logo(self, painter, target) -> None:
         pass

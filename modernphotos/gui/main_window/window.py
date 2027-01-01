@@ -3,7 +3,7 @@ import os
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QRect, QSettings, QSize, QTimer, Qt
+from PySide6.QtCore import QEvent, QRect, QSettings, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -55,6 +55,9 @@ from .viewing import ViewingMixin
 
 
 SW_MAXIMIZE = 3
+DWMWA_CLOAK = 13
+REVEAL_TIMEOUT_MS = 4000  # show the window by then even if it is not ready
+THUMBNAIL_FADE_MS = 250  # let the thumbnails finish fading in
 
 
 class MainWindow(
@@ -70,6 +73,8 @@ class MainWindow(
     ViewingMixin,
     QMainWindow,
 ):
+    revealed = Signal()  # the window is on screen and ready: the splash can go
+
     def __init__(self, cache: ThumbnailCache, start_folder: Path | None = None):
         super().__init__()
         self._settings_mode = False
@@ -89,6 +94,8 @@ class MainWindow(
         self._restoring = False
         self._seen_zoomed = False  # True once this run has actually shown the window maximized
         self._restore_attempts = 0
+        self._cloaked = False  # hidden by the desktop compositor until the first picture is ready
+        self._reveal_started = False
         self._f11_active = False
         self._prev_zoomed = False  # IsZoomed as of the previous state change: _normal_rect is only enforced on zoomed -> normal
         self.resize(1360, 860)
@@ -745,11 +752,49 @@ class MainWindow(
             self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
 
     def showEvent(self, event) -> None:
+        if IS_WINDOWS and not self._reveal_started:
+            # Qt sends this before the native window appears. Without this the empty window is on
+            # screen (white) until the first paint, and on the way to maximized.
+            self._reveal_started = True
+            self._cloaked = self._set_cloaked(True)
+            if self._cloaked:
+                QTimer.singleShot(0, self._reveal_when_ready)
+                QTimer.singleShot(REVEAL_TIMEOUT_MS, self._reveal)  # never leave the window hidden
+            else:
+                QTimer.singleShot(0, self.revealed.emit)
+        elif not IS_WINDOWS:
+            QTimer.singleShot(0, self.revealed.emit)
         super().showEvent(event)
         backdrop().sync_window()  # the native window exists now: switch the system Acrylic on if that is the background
         if self._want_maximized:
             self._want_maximized = False
             QTimer.singleShot(0, self._ensure_maximized)
+
+    def _set_cloaked(self, cloaked: bool) -> bool:
+        """Hide or show the window in the compositor; it can still maximize and paint while hidden."""
+        value = ctypes.c_int(1 if cloaked else 0)
+        set_attribute = ctypes.windll.dwmapi.DwmSetWindowAttribute
+        hwnd = ctypes.c_void_p(int(self.winId()))
+        return set_attribute(hwnd, DWMWA_CLOAK, ctypes.byref(value), ctypes.sizeof(value)) == 0
+
+    def _reveal_when_ready(self) -> None:
+        if not self._cloaked:
+            return
+        if self._restoring or self._want_maximized:  # still on the way to maximized
+            QTimer.singleShot(15, self._reveal_when_ready)
+            return
+        self.repaint()  # paint now, at the final size; this also asks for the thumbnails on screen
+        if not self._view.first_screen_ready():
+            QTimer.singleShot(30, self._reveal_when_ready)
+            return
+        QTimer.singleShot(THUMBNAIL_FADE_MS, self._reveal)
+
+    def _reveal(self) -> None:
+        if self._cloaked:
+            self._cloaked = False
+            self._set_cloaked(False)
+            self.activateWindow()
+            self.revealed.emit()
 
     def _ensure_maximized(self) -> None:
         if self.isMinimized() or self._in_fullscreen():
