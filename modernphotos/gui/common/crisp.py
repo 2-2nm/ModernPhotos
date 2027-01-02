@@ -14,7 +14,7 @@ device pixels like Windows Photos does.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QImage, QPainter, QPixmap, QTransform
 from PySide6.QtWidgets import QGraphicsPixmapItem
 
@@ -110,10 +110,10 @@ class CrispPixmapItem(QGraphicsPixmapItem):
             return
         copy = self._copy
         if copy is not None and copy.width() == width and copy.height() == height:
-            origin = snapped(world.map(self.offset()), ratio)
+            target = world.mapRect(QRectF(self.offset(), pixmap.size()))
             painter.save()
             painter.setWorldTransform(QTransform())  # the clip stays; the copy is already at screen size
-            painter.drawPixmap(origin, copy)
+            painter.drawPixmap(target, copy, QRectF(copy.rect()))
             painter.restore()
             return
         super().paint(painter, option, widget)  # the quick way for now ...

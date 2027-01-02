@@ -45,8 +45,8 @@ def _size(count: float) -> str:
 class ConvertDialog(BatchDialog):
     def __init__(self, initial_folder: Path | None, parent=None):
         super().__init__(BatchMode.CONVERT, initial_folder, parent)
-        self.setWindowTitle("Batch convert")
-        self._title.setText("Batch convert")
+        self.setWindowTitle("Reformat")
+        self._title.setText("Reformat")
         self._card_width = WIDTH
         self._card.setFixedWidth(WIDTH)
         self._delete.setText("Delete original files after conversion")

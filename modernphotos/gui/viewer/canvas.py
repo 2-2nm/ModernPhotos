@@ -86,16 +86,14 @@ class ImageCanvas(QGraphicsView):
         self._item.setRotation(0)
         self._item.setPixmap(pixmap)
         self._item.setScale(scale)
-        self._centre_item()
+        self._item.setTransformOriginPoint(self._item.boundingRect().center())
         self.fit()
 
-    def _centre_item(self) -> None:
-        centre = self._item.boundingRect().center()
-        self._item.setTransformOriginPoint(centre)
-        self._item.setPos(-centre)
-
     def set_image(self, image: QImage, full_size: tuple[int, int] | None = None) -> None:
-        scale = full_size[0] / image.width() if full_size and image.width() else 1.0
+        if full_size and image.width() and image.height():
+            scale = min(full_size[0] / image.width(), full_size[1] / image.height())
+        else:
+            scale = 1.0
         self._set_pixmap(QPixmap.fromImage(image), scale)
         self._item.set_source(image)
         self._proxy = scale > 1.0
@@ -104,13 +102,34 @@ class ImageCanvas(QGraphicsView):
     def upgrade_image(self, image: QImage) -> None:
         if not self.has_image() or image.isNull():
             return
+        old_rect = self._item.sceneBoundingRect()
+        view_centre = self.mapToScene(self.viewport().rect().center())
+        has_size = old_rect.width() > 0 and old_rect.height() > 0
+
+        def _to_uv(pt: QPointF) -> tuple[float, float]:
+            if not has_size:
+                return 0.5, 0.5
+            return (pt.x() - old_rect.x()) / old_rect.width(), (pt.y() - old_rect.y()) / old_rect.height()
+
+        u, v = _to_uv(view_centre)
+        glide_uv = _to_uv(self._glide_scene_point) if self._glide.isRunning() else None
         reduced = self._item.source()
         self._proxy = False
         self._item.setPixmap(QPixmap.fromImage(image))
         self._item.set_source(image, reduced)
         self._item.setScale(1.0)
-        self._centre_item()
-        self._sync_scene_rect()
+        self._item.setTransformOriginPoint(self._item.boundingRect().center())
+        if self._fit:
+            self.fit(self._fit_upscale)
+        else:
+            self._sync_scene_rect()
+            new_rect = self._item.sceneBoundingRect()
+            self.centerOn(new_rect.x() + u * new_rect.width(), new_rect.y() + v * new_rect.height())
+            if glide_uv is not None:
+                self._glide_scene_point = QPointF(
+                    new_rect.x() + glide_uv[0] * new_rect.width(),
+                    new_rect.y() + glide_uv[1] * new_rect.height(),
+                )
 
     def _check_detail(self) -> None:
         if self._proxy and self.transform().m11() * self._item.scale() * self.devicePixelRatioF() > 1.05:
@@ -184,7 +203,6 @@ class ImageCanvas(QGraphicsView):
         self._angle = 0
         self._item.setRotation(0)
         self._item.setScale(1.0)
-        self._item.setPos(0, 0)
         self._item.setPixmap(QPixmap())
         self._scene.setSceneRect(0, 0, 1, 1)
         self.zoom_changed.emit(100.0)

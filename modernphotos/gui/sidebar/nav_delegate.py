@@ -91,8 +91,9 @@ class NavDelegate(QStyledItemDelegate):
         painter.setClipRect(option.rect)
         painter.setOpacity(max(0.0, min(1.0, scale)))
         full = QStyleOptionViewItem(option)
+        row_height = skins.current().nav_row_height or ROW_HEIGHT
         full.rect = QRect(
-            option.rect.left(), option.rect.bottom() + 1 - ROW_HEIGHT, option.rect.width(), ROW_HEIGHT
+            option.rect.left(), option.rect.bottom() + 1 - row_height, option.rect.width(), row_height
         )
         self._paint_row(painter, full, index)
         painter.restore()

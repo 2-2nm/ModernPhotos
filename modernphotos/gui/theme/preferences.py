@@ -22,6 +22,7 @@ DEFAULTS: dict[str, object] = {
     "confirm_delete": True,
     "mouse_wheel": "zoom",  # zoom | navigate
     "zoom_preference": "actual",  # actual | fit
+    "photo_quality": "smart",  # smart (decode at screen size) | standard (full size, more RAM)
     "auto_hide_controls": True,  # photo viewer: fade the floating controls after a short idle
     "hide_controls_on_zoom": False,  # photo viewer: fade the floating controls while zooming with the wheel
     "video_seek_seconds": "10",  # 5 | 10: how far a double-click on the left / right of a video skips

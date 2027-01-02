@@ -247,7 +247,7 @@ class ViewerWindow(QWidget):
         self._info.raise_()
 
         self._loader = ViewerLoader(
-            self, with_location=bool(prefs().get("location_features")), max_side=self._display_side()
+            self, with_location=bool(prefs().get("location_features")), max_side=self._display_side() if prefs().get("photo_quality") == "smart" else None
         )
         self._loader.loaded.connect(self._on_loaded)
         self._loader.failed.connect(self._on_failed)
@@ -268,20 +268,27 @@ class ViewerWindow(QWidget):
         if slideshow:
             self._slideshow.start()
             self._tools.set_checked("slideshow", True)
+            self._prepare_frame()
             self.showFullScreen()
         self._grips = frame.build_grips(self)
         prefs().changed.connect(self._on_pref_changed)
         self._start_idle()
+        self._prepare_frame()
 
     # // window plumbing
 
+    def _prepare_frame(self) -> None:
+        """Swap in the custom frame before the first paint, so the photo does not move once shown."""
+        if self._title_bar_styled:
+            return
+        self._title_bar_styled = True
+        style_title_bar(self, caption=CAPTION)
+        frame.apply_frame(self)
+        frame.round_corners(self)
+
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        if not self._title_bar_styled:
-            self._title_bar_styled = True
-            style_title_bar(self, caption=CAPTION)
-            frame.apply_frame(self)
-            frame.round_corners(self)
+        self._prepare_frame()
         self._last_cursor = QCursor.pos()
         self._cursor_timer.start()
         self._nav_timer.start()

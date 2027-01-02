@@ -80,7 +80,7 @@ class ToolbarMixin:
         slideshow.clicked.connect(self._start_slideshow)
         toolbar.addWidget(slideshow)
 
-        sort_button = self._tool_button("sort", "Sort by", menu=True)
+        sort_button = self._tool_button("sort", "Sort", menu=True)
         self._set_button_menu(sort_button, self._build_sort_menu())
         toolbar.addWidget(sort_button)
 
@@ -188,7 +188,11 @@ class ToolbarMixin:
             self._model.set_sort(self._SORT_MODES[(state["key"], state["descending"])])
 
         def choose_key(value: str) -> None:
-            state["key"] = value
+            if value != state["key"]:
+                state["key"] = value
+                state["descending"] = value != "name"
+                for action, descending in order_actions:
+                    action.setChecked(descending == state["descending"])
             apply()
 
         def choose_order(value: bool) -> None:
@@ -196,10 +200,10 @@ class ToolbarMixin:
             apply()
 
         menu = AnimatedMenu(self)
-        menu.section_titles = ("SORT BY_", "ORDER_")
+        menu.section_titles = ("SORT_", "ORDER_")
         self._add_choice_group(menu, list(self._SORT_KEYS), key, choose_key)
         menu.addSeparator()
-        self._add_choice_group(
+        order_actions = self._add_choice_group(
             menu, [("Ascending", False, "arrow-up"), ("Descending", True, "arrow-down")], descending, choose_order
         )
         return menu

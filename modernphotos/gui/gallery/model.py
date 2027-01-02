@@ -1,3 +1,4 @@
+import re
 import time
 from collections import OrderedDict
 from datetime import datetime
@@ -51,6 +52,12 @@ def _day_text(timestamp: float) -> str:
     except (OverflowError, OSError, ValueError):
         return "Unknown date"
     return f"{moment:%B} {moment.day}, {moment.year}"
+
+
+def _natural_key(name: str) -> list:
+    """Digit runs compare as numbers: "a 2" comes before "a 10"."""
+    parts = re.split(r"(\d+)", name.casefold())
+    return [int(part) if index % 2 else part for index, part in enumerate(parts)]
 
 
 def _month_key(timestamp: float) -> tuple[int, int]:
@@ -318,9 +325,9 @@ class GalleryModel(QAbstractListModel):
         elif mode is SortMode.OLDEST:
             selected.sort(key=lambda item: item.sort_time)
         elif mode is SortMode.NAME_ASC:
-            selected.sort(key=lambda item: item.name.casefold())
+            selected.sort(key=lambda item: _natural_key(item.name))
         elif mode is SortMode.NAME_DESC:
-            selected.sort(key=lambda item: item.name.casefold(), reverse=True)
+            selected.sort(key=lambda item: _natural_key(item.name), reverse=True)
         elif mode is SortMode.SIZE_ASC:
             selected.sort(key=lambda item: item.size)
         else:

@@ -9,6 +9,10 @@ from .nav_delegate import tone
 
 
 class NavMotionMixin:
+    @staticmethod
+    def _row_height() -> int:
+        return skins.current().nav_row_height or ROW_HEIGHT
+
     def reveal_scale(self, index: QModelIndex) -> float:
         if not self._reveal:
             return 1.0
@@ -93,7 +97,7 @@ class NavMotionMixin:
             return None
         # Every row under a folder is a plain folder row, so no need to ask Qt where the last (possibly
         # thousands of pixels away) one is.
-        return top.bottom() + 1, len(items) * ROW_HEIGHT
+        return top.bottom() + 1, len(items) * self._row_height()
 
     def _render_viewport(self) -> QPixmap:
         """What the list looks like right now, on a transparent background and without the sliding highlight."""
@@ -121,8 +125,9 @@ class NavMotionMixin:
         # A folder with hundreds of subfolders would have to fly thousands of pixels in 200 ms ("thrown").
         # Only what fits on screen is ever visible, so animate that much, move the content a bounded
         # distance, and give tall reveals more time and a gentler curve.
-        height = min(height, max(ROW_HEIGHT, self.viewport().height() - y0))
-        rows = height / ROW_HEIGHT
+        row_height = self._row_height()
+        height = min(height, max(row_height, self.viewport().height() - y0))
+        rows = height / row_height
         duration = REVEAL_DURATION + int(min(180, max(0.0, rows - 6) * 14))
         curve = decelerate() if rows <= BIG_FOLDER_ROWS else standard()
         slide = min(1.0, SLIDE_MAX / height)
@@ -174,7 +179,7 @@ class NavMotionMixin:
                 lead = float(rect.top())
                 if self._hl_from is not None:
                     lead = self._hl_from + (lead - self._hl_from) * self._hl_progress
-                below = lead + ROW_HEIGHT / 2 > y0
+                below = lead + self._row_height() / 2 > y0
         painter.save()
         if below:
             painter.setClipRect(QRect(0, y0, width, max(0, full - y0)))

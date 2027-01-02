@@ -91,6 +91,7 @@ THEME_OPTIONS = [("Light", "light"), ("Dark", "dark"), ("Windows default", "syst
 ACCENT_OPTIONS = [("Windows accent", accent.MODE_SYSTEM), ("Automatic", accent.MODE_AUTOMATIC), ("Manual", accent.MODE_MANUAL)]
 WHEEL_OPTIONS = [("Zoom in or out", "zoom"), ("View next or previous items", "navigate")]
 ZOOM_OPTIONS = [("Zoom to fit in window", "fit"), ("View at actual size", "actual")]
+QUALITY_OPTIONS = [("Optimized", "smart"), ("Full resolution", "standard")]
 SEEK_OPTIONS = [("5 seconds", "5"), ("10 seconds", "10")]
 GIF_OPTIONS = [("Never", "never"), ("When pointing at it", "hover"), ("Always", "always")]
 
@@ -162,6 +163,11 @@ FAQ = [
         "Is it safe?",
         "Your photos stay on this computer, and the internet is only used for updates. Unpacking gives back the "
         "exact original photo. NPI only hides the contents, it is not encryption, so don't use it to protect secrets.",
+    ),
+    (
+        "Which photo quality should I use?",
+        "Optimized is recommended if you have many photos larger than 4K, because it uses much less RAM. "
+        "For photos at 4K or smaller it makes little difference.",
     ),
     (
         "I can't open an AV1 video",
@@ -1618,14 +1624,22 @@ class SettingsPage(QWidget):
         self.zoom_dropdown = Dropdown(ZOOM_OPTIONS, p.get("zoom_preference"))
         self.zoom_dropdown.value_changed.connect(lambda value: p.set("zoom_preference", value))
         self._card(
-            "image-zoom", "Zoom preference",
+            "set-zoom-preference", "Zoom preference",
             "Choose how to open and view photos that are smaller than your window", self.zoom_dropdown,
+        )
+
+        self.quality_dropdown = Dropdown(QUALITY_OPTIONS, p.get("photo_quality"))
+        self.quality_dropdown.value_changed.connect(lambda value: p.set("photo_quality", value))
+        self._card(
+            "set-photo-loading", "Photo quality",
+            "Optimized decodes photos at screen size and saves RAM. Full resolution uses much more RAM",
+            self.quality_dropdown,
         )
 
         self.autohide_switch = SwitchRow(p.get("auto_hide_controls"))
         self.autohide_switch.switch.toggled.connect(lambda on: p.set("auto_hide_controls", on))
         self._card(
-            "eye", "Auto-hide controls in photo viewer",
+            "set-auto-hide", "Auto-hide controls in photo viewer",
             "Fade out the toolbars, zoom bar and filmstrip after a few seconds without mouse movement",
             self.autohide_switch,
         )
@@ -1633,7 +1647,7 @@ class SettingsPage(QWidget):
         self.zoom_hide_switch = SwitchRow(p.get("hide_controls_on_zoom"))
         self.zoom_hide_switch.switch.toggled.connect(lambda on: p.set("hide_controls_on_zoom", on))
         self._card(
-            "image-zoom", "Auto-hide controls while zooming",
+            "set-zoom-hide", "Auto-hide controls while zooming",
             "Hide the controls in the photo viewer while a photo is zoomed with the mouse wheel or a double-click; move the mouse to the top or bottom edge to bring them back",
             self.zoom_hide_switch,
         )
@@ -1654,7 +1668,7 @@ class SettingsPage(QWidget):
         self.seek_dropdown = Dropdown(SEEK_OPTIONS, p.get("video_seek_seconds"))
         self.seek_dropdown.value_changed.connect(lambda value: p.set("video_seek_seconds", value))
         self._card(
-            "video", "Skip forward / back",
+            "set-skip", "Skip forward / back",
             "How far the Left / Right arrow keys skip. A click on the left or right edge of a video goes to "
             "the previous or next item",
             self.seek_dropdown,
@@ -1662,7 +1676,7 @@ class SettingsPage(QWidget):
         self.duration_switch = SwitchRow(p.get("video_duration"))
         self.duration_switch.switch.toggled.connect(lambda on: p.set("video_duration", on))
         self._card(
-            "video", "Show duration on video thumbnails", "Show the clip length on video tiles in the gallery",
+            "set-duration", "Show duration on video thumbnails", "Show the clip length on video tiles in the gallery",
             self.duration_switch,
         )
         options = hwaccel_options()
@@ -1702,11 +1716,11 @@ class SettingsPage(QWidget):
             "Turn the .npi files in a folder (and its subfolders) back into regular images", self.restore_button,
         )
 
-        self.convert_button = QPushButton("Convert...")
+        self.convert_button = QPushButton("Choose folder...")
         self.convert_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.convert_button.clicked.connect(self.convert_requested)
         self._card(
-            "photo", "Batch convert",
+            "set-convert", "Reformat",
             "Change the format of every image in a folder: JPG, PNG, WEBP, HEIC and more", self.convert_button,
         )
 
@@ -2370,6 +2384,8 @@ class SettingsPage(QWidget):
             self.wheel_dropdown.set_value(p.get("mouse_wheel"))
         elif key == "zoom_preference":
             self.zoom_dropdown.set_value(p.get("zoom_preference"))
+        elif key == "photo_quality":
+            self.quality_dropdown.set_value(p.get("photo_quality"))
         elif key == "video_seek_seconds":
             self.seek_dropdown.set_value(p.get("video_seek_seconds"))
         elif key == "video_hwaccel":
