@@ -1,7 +1,10 @@
 from collections.abc import Callable
 import secrets
+import string
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from PIL import Image
 
 from ..filesystem import remove_file
 from ..npi import (
@@ -16,14 +19,15 @@ from ..npi import (
     unpack_file,
     verify_npi,
 )
+from .parallel import run_parallel
 from .scanner import iter_media_paths
 
 ProgressCallback = Callable[[int, int], None]
 CancelCallback = Callable[[], bool]
 StatsCallback = Callable[["BatchResult"], None]
 
-RANDOM_NAME_DIGITS = 8
-MAX_RANDOM_NAME_DIGITS = RANDOM_NAME_DIGITS + 4
+RANDOM_NAME_LENGTH = 12
+RANDOM_NAME_ALPHABET = string.ascii_lowercase + string.digits
 
 
 @dataclass
@@ -40,7 +44,6 @@ class _Directory:
 
     packed: dict[tuple[str, int, int], Path] = field(default_factory=dict)  # (original name, size, mtime_ns) -> .npi
     stems: set[str] = field(default_factory=set)  # file names without extension, case-folded
-    numbered: dict[int, int] = field(default_factory=dict)  # digits -> how many all-digit names have that length
 
 
 def _load_directory(directory: Path) -> _Directory:
@@ -60,10 +63,7 @@ def _load_directory(directory: Path) -> _Directory:
 
 
 def _register_stem(state: _Directory, path: Path) -> None:
-    stem = path.stem.casefold()
-    state.stems.add(stem)
-    if stem.isdigit():
-        state.numbered[len(stem)] = state.numbered.get(len(stem), 0) + 1
+    state.stems.add(path.stem.casefold())
 
 
 def _target_directory(source: Path, root: Path, destination: Path | None) -> Path:
@@ -91,38 +91,51 @@ def _original_target(state: _Directory, directory: Path, source: Path) -> Path:
 
 
 def _random_target(state: _Directory, directory: Path) -> Path:
-    """A free name of RANDOM_NAME_DIGITS digits (00000000-99999999); a folder that has used them all moves on to one more digit."""
-    for digits in range(RANDOM_NAME_DIGITS, MAX_RANDOM_NAME_DIGITS + 1):
-        space = 10**digits
-        if state.numbered.get(digits, 0) >= space:
-            continue
-        while True:
-            stem = f"{secrets.randbelow(space):0{digits}d}"
-            if stem not in state.stems:
-                return directory / (stem + NPI_EXTENSION)
-    raise FileExistsError(str(directory))
+    """A free name of RANDOM_NAME_LENGTH lowercase letters and digits, always with at least one of each."""
+    while True:
+        stem = "".join(secrets.choice(RANDOM_NAME_ALPHABET) for _ in range(RANDOM_NAME_LENGTH))
+        mixed = not stem.isdigit() and not stem.isalpha()
+        if mixed and stem not in state.stems:
+            return directory / (stem + NPI_EXTENSION)
 
 
-def _pack_one(source: Path, directory: Path, delete_original: bool, random_names: bool, state: _Directory) -> bool:
-    directory.mkdir(parents=True, exist_ok=True)
-    existing = _find_packed(state, source)
-    if existing is not None:
+@dataclass
+class _PackJob:
+    source: Path
+    state: _Directory | None = None
+    target: Path | None = None
+    existing: Path | None = None
+    error: Exception | None = None
+
+
+def _pack_one(job: _PackJob, delete_original: bool) -> bool:
+    if job.error is not None:
+        raise job.error
+    if job.existing is not None:
         if delete_original:
-            verify_npi(existing)
-            remove_file(source)
+            verify_npi(job.existing)
+            remove_file(job.source)
         return False
-    target = _random_target(state, directory) if random_names else _original_target(state, directory, source)
     try:
-        meta = pack_file(source, target)
-        verify_npi(target)
+        pack_file(job.source, job.target)
+        verify_npi(job.target)
     except Exception:
-        target.unlink(missing_ok=True)
+        job.target.unlink(missing_ok=True)
         raise
-    _register_stem(state, target)
-    state.packed[(meta.original_name, meta.size, meta.mtime_ns)] = target
     if delete_original:
-        remove_file(source)
+        remove_file(job.source)
     return True
+
+
+def _pack_cost(job: _PackJob) -> int:
+    """Rough peak memory: the file's bytes a few times over, plus the decoded picture for the thumbnail."""
+    try:
+        size = job.source.stat().st_size
+        with Image.open(job.source) as image:
+            width, height = image.size
+    except Exception:
+        return 64 * 1024**2
+    return size * 4 + width * height * 4
 
 
 def _unpack_one(source: Path, directory: Path, delete_npi: bool) -> bool:
@@ -155,25 +168,47 @@ def pack_folder(
     files = [path for path in iter_media_paths(source_dir, recursive) if is_image_path(path)]
     result = BatchResult()
     directories: dict[Path, _Directory] = {}
-    for index, source in enumerate(files, 1):
-        if should_cancel is not None and should_cancel():
-            result.cancelled = True
-            break
+
+    def plan():
+        # Runs on the calling thread, so target names are reserved one at a time.
+        for source in files:
+            job = _PackJob(source)
+            try:
+                directory = _target_directory(source, source_dir, destination_dir)
+                state = directories.get(directory)
+                if state is None:
+                    state = directories[directory] = _load_directory(directory)
+                directory.mkdir(parents=True, exist_ok=True)
+                job.state = state
+                job.existing = _find_packed(state, source)
+                if job.existing is None:
+                    job.target = (
+                        _random_target(state, directory) if random_names else _original_target(state, directory, source)
+                    )
+                    _register_stem(state, job.target)
+            except Exception as error:
+                job.error = error
+            yield job
+
+    def pack(job: _PackJob) -> bool:
+        return _pack_one(job, delete_originals)
+
+    for index, (job, future) in enumerate(run_parallel(plan(), pack, _pack_cost, should_cancel), 1):
         try:
-            directory = _target_directory(source, source_dir, destination_dir)
-            state = directories.get(directory)
-            if state is None:
-                state = directories[directory] = _load_directory(directory)
-            if _pack_one(source, directory, delete_originals, random_names, state):
+            if future.result():
                 result.processed += 1
             else:
                 result.skipped += 1
         except Exception as error:
-            result.failures.append((source, str(error)))
+            if job.target is not None:
+                job.state.stems.discard(job.target.stem.casefold())
+            result.failures.append((job.source, str(error)))
         if on_progress is not None:
             on_progress(index, len(files))
         if on_stats is not None:
             on_stats(result)
+    handled = result.processed + result.skipped + len(result.failures)
+    result.cancelled = should_cancel is not None and should_cancel() and handled < len(files)
     return result
 
 
@@ -188,22 +223,49 @@ def unpack_folder(
 ) -> BatchResult:
     files = [path for path in iter_media_paths(source_dir, recursive) if is_npi_path(path)]
     result = BatchResult()
-    for index, source in enumerate(files, 1):
-        if should_cancel is not None and should_cancel():
-            result.cancelled = True
-            break
+    # Files that restore to the same name stay in one job and run in order, so duplicates are still skipped.
+    groups: dict[object, list[Path]] = {}
+    for source in files:
         try:
             directory = _target_directory(source, source_dir, destination_dir)
-            if _unpack_one(source, directory, delete_npi):
+            key: object = (directory, read_meta(source).original_name.casefold())
+        except Exception:
+            key = source
+        groups.setdefault(key, []).append(source)
+
+    def unpack(group: list[Path]) -> list[tuple[Path, bool, str | None]]:
+        outcomes = []
+        for source in group:
+            if should_cancel is not None and should_cancel():
+                break
+            try:
+                directory = _target_directory(source, source_dir, destination_dir)
+                outcomes.append((source, _unpack_one(source, directory, delete_npi), None))
+            except Exception as error:
+                outcomes.append((source, False, str(error)))
+        return outcomes
+
+    def cost(group: list[Path]) -> int:
+        try:
+            return max(source.stat().st_size for source in group) * 4
+        except OSError:
+            return 64 * 1024**2
+
+    done = 0
+    for _group, future in run_parallel(groups.values(), unpack, cost, should_cancel):
+        for source, unpacked, error in future.result():
+            done += 1
+            if error is not None:
+                result.failures.append((source, error))
+            elif unpacked:
                 result.processed += 1
             else:
                 result.skipped += 1
-        except Exception as error:
-            result.failures.append((source, str(error)))
-        if on_progress is not None:
-            on_progress(index, len(files))
-        if on_stats is not None:
-            on_stats(result)
+            if on_progress is not None:
+                on_progress(done, len(files))
+            if on_stats is not None:
+                on_stats(result)
+    result.cancelled = should_cancel is not None and should_cancel() and done < len(files)
     return result
 
 

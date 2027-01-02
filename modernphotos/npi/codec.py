@@ -1,6 +1,7 @@
 import hashlib
 import io
 import os
+import threading
 from dataclasses import replace
 from pathlib import Path
 
@@ -10,6 +11,9 @@ from .errors import NpiIntegrityError, UnsupportedImageError
 from .formats import ImageFormat, detect_format, is_npi_path
 from .imaging import build_thumbnail, inspect_image
 from .records import NpiMeta
+
+
+_WRITE_LOCK = threading.Lock()
 
 
 def pack_file(source: Path, destination: Path) -> NpiMeta:
@@ -88,8 +92,9 @@ def unpack_file(npi_path: Path, destination_dir: Path, overwrite: bool = False) 
     _check_payload(payload, record.meta)
     destination_dir.mkdir(parents=True, exist_ok=True)
     target = restore_target(record.meta, destination_dir)
-    if not overwrite:
-        target = unique_path(target)
-    write_atomic(target, payload)
+    with _WRITE_LOCK:  # parallel unpacking must not pick the same free name twice
+        if not overwrite:
+            target = unique_path(target)
+        write_atomic(target, payload)
     os.utime(target, ns=(record.meta.mtime_ns, record.meta.mtime_ns))
     return target

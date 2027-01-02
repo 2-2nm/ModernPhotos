@@ -56,23 +56,25 @@ class _Delegate(QStyledItemDelegate):
         current = source is not None and source is self._view.nav.currentItem()
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        marked = current and skins.current().flyout_header > 0  # filled like the sidebar's selected row
+        ink = tone("nav_active_fg" if marked else "text")
         if current or option.state & QStyle.StateFlag.State_MouseOver:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(tone("sidebar_hover"))
+            painter.setBrush(tone("nav_active_bg" if marked else "sidebar_hover"))
             painter.drawPath(skins.current().tile_path(QRectF(row), 6))
         left = 12 + INDENT * self._view.depth(item)
         centre = row.center().y()
         kind = source.data(0, KIND_ROLE) if source is not None else ADD_FOLDER
         name = ADD_FOLDER if kind == ADD_FOLDER else ICON_NAMES.get(kind, "folder")
-        draw_icon(painter, name, QRectF(left, centre - 8.5, 17, 17), tone("text"), stroke=1.7)
+        draw_icon(painter, name, QRectF(left, centre - 8.5, 17, 17), ink, stroke=1.7)
         painter.setFont(sidebar_font(painter.font(), ITEM_POINT_SIZE, QFont.Weight.Bold if current else QFont.Weight.DemiBold))
-        painter.setPen(tone("text"))
+        painter.setPen(ink)
         width = max(0, row.width() - left - 27 - CHEVRON_ZONE)
         text = painter.fontMetrics().elidedText(item.text(0), Qt.TextElideMode.ElideRight, width)
         painter.drawText(left + 27, round(centre + painter.fontMetrics().capHeight() / 2), text)
         if source is not None and source.childCount() > 0:
             chevron = "chevron-down" if item.isExpanded() and item is not self._view.closing else "chevron-right"
-            draw_icon(painter, chevron, QRectF(row.right() - 24, centre - 6, 12, 12), tone("text_muted"), stroke=2.0)
+            draw_icon(painter, chevron, QRectF(row.right() - 24, centre - 6, 12, 12), ink if marked else tone("text_muted"), stroke=2.0)
         painter.restore()
 
 
@@ -243,13 +245,15 @@ class NavFlyout(QFrame):
         super().__init__(nav, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self._nav = nav
+        self._title = section.text(0)
+        self._header = skins.current().flyout_header
         self._top = 0
         self._dropped = 1.0
         self._backdrop: QPixmap | None = None  # blurred window under the flyout's whole column
         self.list = _List(nav, section, self)
         self.list.setMinimumHeight(1)  # or its size hint stops the flyout from starting short
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(PADDING, PADDING, PADDING, PADDING)
+        layout.setContentsMargins(PADDING, PADDING + self._header, PADDING, PADDING)
         layout.addWidget(self.list)
         nav._signals.ready.connect(self._refresh, Qt.ConnectionType.QueuedConnection)  # arrows appear as found
 
@@ -278,7 +282,7 @@ class NavFlyout(QFrame):
 
     def fit(self) -> None:
         window = self._nav.window()
-        frame = 2 * PADDING + 2
+        frame = 2 * PADDING + 2 + self._header
         full = min(self.list.content_height(), MAX_ROWS * ROW_HEIGHT) + frame
         top = max(6, min(self._top, window.height() - full - 6))  # slide up when it would leave the window
         self.move(self.x(), window.mapToGlobal(QPoint(0, top)).y())
@@ -287,6 +291,8 @@ class NavFlyout(QFrame):
     def paintEvent(self, event) -> None:
         """The same acrylic as the right-click menu: blurred content under a see-through menu color."""
         painter = QPainter(self)
+        if skins.current().paint_flyout(painter, self.rect(), self._title):
+            return
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         shape = QPainterPath()

@@ -12,6 +12,7 @@ class ContextMenuMixin:
 
     def build_photo_context_menu(self, row: int, items: list) -> AnimatedMenu:
         menu = AnimatedMenu(self, duration=PHOTO_MENU_DURATION, slide=PHOTO_MENU_SLIDE)
+        menu.section_titles = ("",)  # skinned, without headings
         single = len(items) == 1
         photo = single and not items[0].is_video  # edit / background / wallpaper only make sense for a photo
 
@@ -60,6 +61,7 @@ class ContextMenuMixin:
 
         move_copy_menu = AnimatedMenu(menu, duration=150, slide=8)
         move_copy_menu.setTitle("Move/Copy")
+        move_copy_menu.section_titles = ("",)  # skinned, without headings
         move_copy_menu.setIcon(icon("move-copy"))
         copy_to_action = move_copy_menu.addAction(icon("copy"), "Copy to folder")
         copy_to_action.triggered.connect(lambda: self._move_or_copy_items(items, move=False))
@@ -69,6 +71,7 @@ class ContextMenuMixin:
 
         album_menu = AnimatedMenu(menu, duration=150, slide=8)
         album_menu.setTitle("Add to album")
+        album_menu.section_titles = ("",)  # skinned, without headings
         album_menu.setIcon(icon("album"))
         self._fill_album_menu(album_menu, lambda: items)
         menu.addMenu(album_menu)

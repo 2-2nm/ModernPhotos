@@ -427,6 +427,7 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
             if item.data(0, PATH_ROLE) != "section:folders":
                 return
             menu = AnimatedMenu(self)
+            menu.section_titles = ("",)  # skinned, without headings
             add_folder = menu.addAction(icon("add-folder"), "Add folder")
             if menu.exec(where) is add_folder:
                 self.add_folder_requested.emit()
@@ -434,6 +435,7 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
             return
         if item.data(0, KIND_ROLE) == "album":
             menu = AnimatedMenu(self)
+            menu.section_titles = ("",)  # skinned, without headings
             rename = menu.addAction(icon("rename"), "Rename")
             menu.addSeparator()
             delete = add_danger_action(menu, "Delete album", "trash")
@@ -449,6 +451,7 @@ class NavTree(NavMotionMixin, NavMediaMixin, NavContentMixin, SmoothWheelMixin, 
             return
         folder = Path(item.data(0, PATH_ROLE))
         menu = AnimatedMenu(self)
+        menu.section_titles = ("",)  # skinned, without headings
         keys: dict = {}
 
         def add(key: str, text: str, icon_name: str) -> None:

@@ -8,7 +8,7 @@ from .bottom_bar import BottomBar
 from .date_column import paint_date
 from .header import Header, SEARCH_COMPACT_WIDTH
 from .logo import paint_logo
-from .menu import MENU_SHEET, paint_menu
+from .menu import FLYOUT_HEADER, MENU_SHEET, paint_flyout, paint_menu
 from .palette import ACCENT_CHOICES, FAMILY, HEADER_CENTRE, colors, primary, secondary
 from .shapes import chamfered
 from .shell import Shell
@@ -34,6 +34,7 @@ class CyberpunkSkin(Skin):
     compact_inner_width = 64
     date_column = True
     menu_sheet = MENU_SHEET
+    flyout_header = FLYOUT_HEADER
     font_family = FAMILY
     accent_choices = ACCENT_CHOICES
     fixed_theme = "dark"
@@ -77,6 +78,10 @@ class CyberpunkSkin(Skin):
 
     def paint_menu(self, menu) -> None:
         paint_menu(menu)
+
+    def paint_flyout(self, painter, rect, title: str) -> bool:
+        paint_flyout(painter, rect, title)
+        return True
 
     def nav_label(self, text: str) -> str:
         return "Favs" if text == "Favourites" else text

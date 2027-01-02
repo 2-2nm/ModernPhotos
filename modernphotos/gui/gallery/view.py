@@ -78,6 +78,7 @@ WANTED_REACH = 10
 LAYOUT_CACHE_SIZE = 3  # window widths remembered: maximized, windowed and one more
 MAX_READ_AHEAD = 400  # thumbnails; well inside the model's pixmap cache
 SMOOTH_TAU_SECONDS = 0.07
+WHEEL_SPRING_STIFFNESS = 30.0  # higher: snappier wheel scrolling, lower: floatier
 TILE_CACHE_BYTE_LIMIT = 160 * 1024 * 1024
 SCROLL_STEP = 48
 RADIUS = 12.0
@@ -319,6 +320,8 @@ class GalleryView(QAbstractScrollArea):
         self._scroll_from = 0
         self._scroll_started = 0.0
         self._scroll_smooth = False
+        self._scroll_spring = False
+        self._scroll_velocity = 0.0
         self._scroll_pos = 0.0
         self._scroll_last = 0
         self._scroll_clock = 0.0
@@ -533,6 +536,7 @@ class GalleryView(QAbstractScrollArea):
     def _start_scroll(self, target: int) -> None:
         bar = self.verticalScrollBar()
         self._scroll_smooth = False
+        self._scroll_spring = False
         self._scroll_from = bar.value()
         self._scroll_target = target
         self._scroll_started = time.perf_counter()
@@ -547,10 +551,51 @@ class GalleryView(QAbstractScrollArea):
             self._scroll_pos = float(base)
         self._scroll_target = int(max(bar.minimum(), min(bar.maximum(), base - delta)))
         self._scroll_smooth = True
+        self._scroll_spring = False
         self._scroll_last = bar.value()
         if not self._scroll_timer.isActive():
             self._scroll_clock = time.perf_counter()
             self._scroll_timer.start(self._frame_interval_ms())
+
+    def _wheel_scroll(self, delta: float) -> None:
+        bar = self.verticalScrollBar()
+        running = self._scroll_running() and self._scroll_spring and bar.value() == self._scroll_last
+        if running and (self._scroll_target - self._scroll_pos) * delta <= 0:
+            base = self._scroll_target
+        else:
+            base = bar.value()
+            self._scroll_pos = float(base)
+            self._scroll_velocity = 0.0
+        self._scroll_target = int(max(bar.minimum(), min(bar.maximum(), round(base - delta))))
+        self._scroll_smooth = False
+        self._scroll_spring = True
+        self._scroll_last = bar.value()
+        if not running:
+            self._scroll_clock = time.perf_counter()
+            self._scroll_timer.start(self._frame_interval_ms())
+
+    def _spring_tick(self) -> None:
+        bar = self.verticalScrollBar()
+        if bar.value() != self._scroll_last:
+            self._stop_scroll()
+            return
+        now = time.perf_counter()
+        dt = min(0.05, now - self._scroll_clock)
+        self._scroll_clock = now
+        omega = WHEEL_SPRING_STIFFNESS
+        offset = self._scroll_pos - self._scroll_target
+        impulse = (self._scroll_velocity + omega * offset) * dt
+        decay = exp(-omega * dt)
+        self._scroll_velocity = (self._scroll_velocity - omega * impulse) * decay
+        offset = (offset + impulse) * decay
+        self._scroll_pos = self._scroll_target + offset
+        if abs(offset) < 0.5 and abs(self._scroll_velocity) < 30.0:
+            self._scroll_timer.stop()
+            bar.setValue(self._scroll_target)
+            self._flush_deferred_repaint()
+            return
+        bar.setValue(int(round(self._scroll_pos)))
+        self._scroll_last = bar.value()
 
     def _smooth_tick(self) -> None:
         bar = self.verticalScrollBar()
@@ -573,6 +618,9 @@ class GalleryView(QAbstractScrollArea):
         self._scroll_last = bar.value()
 
     def _scroll_tick(self) -> None:
+        if self._scroll_spring:
+            self._spring_tick()
+            return
         if self._scroll_smooth:
             self._smooth_tick()
             return
@@ -1980,11 +2028,7 @@ class GalleryView(QAbstractScrollArea):
             self._update_wanted(bar.value())
             event.accept()
             return
-        base = self._scroll_target if self._scroll_running() else bar.value()
-        target = max(
-            bar.minimum(), min(bar.maximum(), base - round(event.angleDelta().y() * WHEEL_PIXELS_PER_NOTCH / 120))
-        )
-        self._start_scroll(target)
+        self._wheel_scroll(event.angleDelta().y() * WHEEL_PIXELS_PER_NOTCH / 120)
         self._update_wanted(bar.value())
         event.accept()
 

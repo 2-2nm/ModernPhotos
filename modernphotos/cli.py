@@ -13,7 +13,7 @@ from .npi import (
     upgrade_npi,
     verify_npi,
 )
-from .services.batch import RANDOM_NAME_DIGITS, BatchResult, pack_folder, unpack_folder
+from .services.batch import RANDOM_NAME_LENGTH, BatchResult, pack_folder, unpack_folder
 from .services import shell_registration
 from .services.scanner import iter_media_paths
 
@@ -147,7 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     pack.add_argument(
         "--random-names",
         action="store_true",
-        help=f"name the .npi files with random {RANDOM_NAME_DIGITS}-digit numbers (the original names stay inside the files)",
+        help=f"name the .npi files with random {RANDOM_NAME_LENGTH}-character letter and digit names (the original names stay inside the files)",
     )
     pack.set_defaults(handler=_handle_pack)
 

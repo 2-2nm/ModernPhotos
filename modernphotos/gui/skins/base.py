@@ -40,6 +40,7 @@ class Skin:
     page_tone = "chrome"
     date_column = False
     menu_sheet = ""  # style of the toolbar menus when the skin paints them itself (paint_menu)
+    flyout_header = 0  # room for a heading above the sidebar flyout's rows
     font_family: str | None = None  # sidebar text; None keeps the app font
     fixed_accent: str | None = None  # set when the skin has its own accent: the Accent color setting is greyed out
     show_nav_counts = True
@@ -75,6 +76,10 @@ class Skin:
 
     def paint_menu(self, menu) -> None:
         pass
+
+    def paint_flyout(self, painter, rect, title: str) -> bool:
+        """Draw the sidebar flyout's panel; False keeps the acrylic one."""
+        return False
 
     def nav_label(self, text: str) -> str:
         return text

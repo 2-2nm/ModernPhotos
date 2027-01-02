@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...services.batch import RANDOM_NAME_DIGITS, BatchResult, pack_folder, unpack_folder
+from ...services.batch import RANDOM_NAME_LENGTH, BatchResult, pack_folder, unpack_folder
 from ..common.dialogs import (
     DialogCheck,
     FloatDialog,
@@ -62,7 +62,7 @@ class BatchDialog(FloatDialog):
         self._delete = DialogCheck(
             "Delete original images after they are verified" if dumping else "Delete .npi files after unpacking"
         )
-        self._random_names = DialogCheck(f"Rename files to random {RANDOM_NAME_DIGITS}-digit numbers")
+        self._random_names = DialogCheck(f"Rename files to random {RANDOM_NAME_LENGTH}-character names")
         self._random_names.setToolTip("The original name stays inside the .npi and is still shown in the app")
 
         self._output = make_input()

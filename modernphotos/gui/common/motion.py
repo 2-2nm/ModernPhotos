@@ -301,6 +301,7 @@ class AnimatedMenu(QMenu):
         self._titles: dict[QAction, str] = {}
         self._title_action: QAction | None = None
         self._skinned = False
+        self._untitled: list[QAction] = []
 
     def centre_on(self, widget: QWidget | None) -> None:
         """Centre this menu horizontally on ``widget`` instead of left-aligning it. Only the
@@ -394,18 +395,27 @@ class AnimatedMenu(QMenu):
         if not self.section_titles or not skins.current().menu_sheet:
             return
         self._skinned = True
-        self.setStyleSheet(skins.current().menu_sheet)
+        headed = any(self.section_titles)  # right-click menus have none and keep the plain menus' size
+        plain = "" if headed else "QMenu::separator { height: 9px; }"
+        self.setStyleSheet(skins.current().menu_sheet + plain)
         self.setSeparatorsCollapsible(False)
         actions = self.actions()
-        if actions:
+        if actions and headed:
             self._title_action = self.insertSeparator(actions[0])
         separators = [action for action in self.actions() if action.isSeparator()]
         self._titles = dict(zip(separators, self.section_titles))
+        # the rule above Delete has no heading: hide it, or it leaves an empty band
+        self._untitled = [action for action in separators[len(self.section_titles):] if headed and action.isVisible()]
+        for action in self._untitled:
+            action.setVisible(False)
 
     def _remove_skin(self) -> None:
         if not self._skinned:
             return
         self._skinned = False
+        for action in self._untitled:
+            action.setVisible(True)
+        self._untitled = []
         if self._title_action is not None and self._title_action in self.actions():
             self.removeAction(self._title_action)
         self._title_action = None
